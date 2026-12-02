@@ -734,10 +734,10 @@
             try {
                 const s = await RoadFix.getStats();
                 document.getElementById('statTotal').innerText = s.totalIssues || 0;
-                document.getElementById('statSubmitted').innerText = s.submitted || 0;
-                document.getElementById('statInProgress').innerText = s.inProgress || 0;
+                document.getElementById('statSubmitted').innerText = (s.submitted || 0) + (s.verified || 0);
+                document.getElementById('statInProgress').innerText = (s.assigned || 0) + (s.inProgress || 0);
                 document.getElementById('statResolved').innerText = s.resolved || 0;
-                document.getElementById('statRating').innerText = s.totalIssues > 0 ? `★ ${s.averageRating || '5.0'}` : '★ 5.0';
+                document.getElementById('statRating').innerText = s.totalFeedbacks > 0 ? `★ ${s.averageRating}` : '★ --';
             } catch (err) {
                 console.error(err);
             }
@@ -764,22 +764,23 @@
                     return;
                 }
 
+                const esc = RoadFix.escapeHtml;
                 const recent = complaints.slice(0, 3);
                 container.innerHTML = recent.map(c => `
                     <div class="showcase-card">
                         <div class="showcase-images">
-                            <img src="${c.photoUrl || (RoadFix.CATEGORY_DEFAULT_PHOTOS[c.category] || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=500&auto=format&fit=crop')}" alt="${c.title}" title="Citizen Reported Photo">
-                            <img src="${c.repairPhotoUrl || (c.status === 'RESOLVED' ? 'https://images.unsplash.com/photo-1508873696983-2df570464753?w=500&auto=format&fit=crop' : 'https://images.unsplash.com/photo-1584467735871-8e85353a8413?w=500&auto=format&fit=crop')}" alt="Repair Status" title="${c.status === 'RESOLVED' ? 'Verified Repair Proof' : 'Field Crew Scheduled'}">
+                            <img src="${esc(c.photoUrl || (RoadFix.CATEGORY_DEFAULT_PHOTOS[c.category] || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=500&auto=format&fit=crop'))}" alt="${esc(c.title)}" title="Citizen Reported Photo">
+                            <img src="${esc(c.repairPhotoUrl || (c.status === 'RESOLVED' ? 'https://images.unsplash.com/photo-1508873696983-2df570464753?w=500&auto=format&fit=crop' : 'https://images.unsplash.com/photo-1584467735871-8e85353a8413?w=500&auto=format&fit=crop'))}" alt="Repair Status" title="${c.status === 'RESOLVED' ? 'Verified Repair Proof' : 'Field Crew Scheduled'}">
                         </div>
                         <div class="showcase-body">
                             <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-                                <span class="badge badge-${c.status}">${c.status}</span>
-                                <span style="font-size:12px; font-weight:700; color:#0369a1;">${c.id}</span>
+                                <span class="badge badge-${esc(c.status)}">${esc(c.status)}</span>
+                                <span style="font-size:12px; font-weight:700; color:#0369a1;">${esc(c.id)}</span>
                             </div>
-                            <h4 style="font-size:15px; color:var(--primary); margin-bottom:4px;">${c.title}</h4>
-                            <p style="font-size:12px; color:#64748b; margin-bottom:8px;">📍 ${c.location || 'Municipal City Road'}</p>
+                            <h4 style="font-size:15px; color:var(--primary); margin-bottom:4px;">${esc(c.title)}</h4>
+                            <p style="font-size:12px; color:#64748b; margin-bottom:8px;">📍 ${esc(c.location || 'Municipal City Road')}</p>
                             <p style="font-size:12px; color:#15803d; background:#f0fdf4; padding:6px 10px; border-radius:6px; border:1px solid #bbf7d0;">
-                                🛠️ <b>Status:</b> ${c.repairNotes || (c.status === 'RESOLVED' ? 'Repaired and verified with photographic proof.' : 'Dispatched to ' + (c.department || 'Roads & Infrastructure'))}
+                                🛠️ <b>Status:</b> ${esc(c.repairNotes || (c.status === 'RESOLVED' ? 'Repaired and verified with photographic proof.' : 'Dispatched to ' + (c.department || 'Roads & Infrastructure')))}
                             </p>
                         </div>
                     </div>
@@ -808,22 +809,26 @@
                     return;
                 }
 
+                const esc = RoadFix.escapeHtml;
                 const list = feedbacks.slice(0, 3);
-                container.innerHTML = list.map(f => `
+                container.innerHTML = list.map(f => {
+                    const r = Math.max(1, Math.min(5, Number(f.rating || 5)));
+                    return `
                     <div class="feature-card" style="border-top:3px solid #f59e0b;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                            <span style="color:#f59e0b; font-size:18px; font-weight:bold;">${'★'.repeat(f.rating || 5)}</span>
-                            <span class="badge badge-VERIFIED">${f.resolutionSpeed || 'Rapid'}</span>
+                            <span style="color:#f59e0b; font-size:18px; font-weight:bold;">${'★'.repeat(r)}${'☆'.repeat(5 - r)}</span>
+                            <span class="badge badge-VERIFIED">${esc(f.resolutionSpeed || 'Rapid')}</span>
                         </div>
                         <p style="font-style:italic; color:#334155; font-size:14px; margin-bottom:14px; flex:1;">
-                            "${f.comments || f.comment || 'High quality repair work and fast response.'}"
+                            "${esc(f.comments || f.comment || 'High quality repair work and fast response.')}"
                         </p>
                         <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #f1f5f9; padding-top:10px; font-size:12px; color:#64748b;">
-                            <b>👤 ${f.citizenName || 'Citizen'}</b>
-                            <span style="font-weight:600; color:#0369a1;">Ref: ${f.complaintId || 'General'}</span>
+                            <b>👤 ${esc(f.citizenName || 'Citizen')}</b>
+                            <span style="font-weight:600; color:#0369a1;">Ref: ${esc(f.complaintId || 'General')}</span>
                         </div>
                     </div>
-                `).join('');
+                `;
+                }).join('');
             } catch (e) {
                 console.error(e);
             }

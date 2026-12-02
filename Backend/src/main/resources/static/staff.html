@@ -99,6 +99,46 @@
             border: 1px solid var(--border-color);
         }
 
+        .camera-capture-box {
+            background: #ffffff;
+            border: 1px dashed #94a3b8;
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 6px;
+        }
+
+        .camera-preview-wrap {
+            display: none;
+            margin-top: 10px;
+            text-align: center;
+        }
+
+        .camera-preview-wrap img {
+            width: 100%;
+            max-height: 200px;
+            object-fit: cover;
+            border-radius: 6px;
+            border: 2px solid #16a34a;
+        }
+
+        .camera-video-box {
+            background: #0f172a;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            min-height: 260px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .camera-video-box video, .camera-video-box img {
+            width: 100%;
+            max-height: 360px;
+            object-fit: cover;
+            display: block;
+        }
+
         @media (max-width: 800px) {
             .task-card {
                 grid-template-columns: 1fr;
@@ -121,7 +161,7 @@
         <!-- Staff Banner & Department Switcher -->
         <div class="staff-header">
             <div class="staff-info">
-                <h2 id="staffName">Inspector Rajesh Kumar</h2>
+                <h2 id="staffName">Field Operations Officer</h2>
                 <p id="staffRoleDept">Municipal Department: <b id="currentDeptLabel">Roads & Infrastructure</b></p>
             </div>
             <div class="dept-switcher">
@@ -150,6 +190,38 @@
 
     </div>
 
+    <!-- Modal: Live Camera Capture -->
+    <div id="liveCameraModal" class="modal-overlay">
+        <div class="modal-content" style="max-width:560px;">
+            <div class="modal-header">
+                <h3 style="color:var(--primary);">📷 Live Repair Proof Camera</h3>
+                <button type="button" class="modal-close" onclick="closeLiveCamera()">&times;</button>
+            </div>
+
+            <div id="cameraStatusMsg" style="display:none; padding:10px 12px; border-radius:6px; font-size:13px; margin-bottom:12px;"></div>
+
+            <div class="camera-video-box">
+                <video id="cameraVideo" autoplay playsinline muted style="display:none;"></video>
+                <img id="cameraSnapshotImg" src="" alt="Captured repair photo" style="display:none;">
+                <div id="cameraLoadingState" style="color:#cbd5e1; font-size:14px; padding:30px; text-align:center;">
+                    📡 Starting live camera...
+                </div>
+            </div>
+
+            <canvas id="cameraCanvas" style="display:none;"></canvas>
+
+            <div id="cameraLiveControls" style="display:none; gap:10px; margin-top:14px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" onclick="captureLiveSnapshot()" style="flex:2;">📸 Click Repair Photo</button>
+                <button type="button" class="btn btn-secondary" onclick="switchCameraFacing()" style="flex:1;">🔄 Switch Camera</button>
+            </div>
+
+            <div id="cameraPreviewControls" style="display:none; gap:10px; margin-top:14px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-accent" onclick="confirmCapturedPhoto()" style="flex:2;">✅ Use This Photo</button>
+                <button type="button" class="btn btn-secondary" onclick="retakeLivePhoto()" style="flex:1;">🔁 Retake</button>
+            </div>
+        </div>
+    </div>
+
     <footer>
         <div class="copyright">
             © 2026 RoadFix AI | Civic Issue Reporting & Tracking Platform | KIET
@@ -160,6 +232,19 @@
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             if (!RoadFix.requireAuth('STAFF', '👷 Field Staff Login Required: Please sign in with field operations staff credentials.')) return;
+            const user = RoadFix.getUser();
+            if (user) {
+                if (user.fullName) {
+                    document.getElementById('staffName').innerText = user.fullName;
+                }
+                if (user.departmentName) {
+                    const deptSelect = document.getElementById('departmentSelect');
+                    const hasOpt = Array.from(deptSelect.options).some(opt => opt.value === user.departmentName);
+                    if (hasOpt) {
+                        deptSelect.value = user.departmentName;
+                    }
+                }
+            }
             loadDepartmentTasks();
         });
 
@@ -174,37 +259,44 @@
                 const issues = dept ? allIssues.filter(i => (i.department && i.department.includes(dept))) : allIssues;
 
                 if (!issues || issues.length === 0) {
+                    const extraHint = (dept && allIssues.length > 0)
+                        ? `<p style="font-size:13px; margin-top:8px;">There ${allIssues.length === 1 ? 'is' : 'are'} <b>${allIssues.length}</b> complaint(s) in other/unassigned departments.</p>
+                           <button type="button" class="btn btn-primary btn-sm" style="margin-top:12px;" onclick="document.getElementById('departmentSelect').value=''; loadDepartmentTasks();">View All Department Tasks</button>`
+                        : '';
                     container.innerHTML = `
                         <div class="card-box" style="text-align:center; padding:40px; color:var(--text-muted);">
-                            ✅ No pending work orders for this department. All clear!
+                            ✅ No pending work orders for ${RoadFix.escapeHtml(dept || 'any department')}.
+                            ${extraHint}
                         </div>
                     `;
                     return;
                 }
 
+                const esc = RoadFix.escapeHtml;
                 container.innerHTML = issues.map(issue => {
                     const fb = allFeedbacks.find(f => f.complaintId && f.complaintId.toUpperCase() === issue.id.toUpperCase());
+                    const rating = Math.max(1, Math.min(5, fb && fb.rating ? Number(fb.rating) : 5));
                     return `
-                    <div class="task-card" id="task-${issue.id}">
+                    <div class="task-card" id="task-${esc(issue.id)}">
                         <div class="task-main">
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                <span class="badge badge-${issue.status}">${(issue.status || 'SUBMITTED').replace('_', ' ')}</span>
-                                <span class="sev-${issue.severity || 'Medium'}">${issue.severity || 'Medium'} Priority</span>
+                                <span class="badge badge-${esc(issue.status)}">${esc((issue.status || 'SUBMITTED').replace('_', ' '))}</span>
+                                <span class="sev-${esc(issue.severity || 'Medium')}">${esc(issue.severity || 'Medium')} Priority</span>
                             </div>
-                            <h3>${issue.title}</h3>
+                            <h3>${esc(issue.title)}</h3>
                             <div class="task-meta">
-                                <span><b>ID:</b> ${issue.id}</span>
-                                <span><b>Category:</b> ${issue.category}</span>
-                                <span><b>Reported:</b> ${issue.date || 'Recent'}</span>
+                                <span><b>ID:</b> ${esc(issue.id)}</span>
+                                <span><b>Category:</b> ${esc(issue.category)}</span>
+                                <span><b>Reported:</b> ${esc(issue.date || 'Recent')}</span>
                             </div>
-                            <p style="color:#475569; font-size:14px; margin-bottom:12px;"><b>Location:</b> ${issue.location}</p>
-                            <p style="color:#64748b; font-size:14px; line-height:1.5;">${issue.description}</p>
+                            <p style="color:#475569; font-size:14px; margin-bottom:12px;"><b>Location:</b> ${esc(issue.location)}</p>
+                            <p style="color:#64748b; font-size:14px; line-height:1.5;">${esc(issue.description)}</p>
 
                             <!-- Actions -->
                             ${issue.status !== 'RESOLVED' ? `
                                 <div style="margin-top:16px;">
                                     ${issue.status !== 'IN_PROGRESS' ? `
-                                        <button onclick="startWork('${issue.id}')" class="btn btn-primary btn-sm" style="margin-right:8px;">
+                                        <button onclick="startWork('${esc(issue.id)}')" class="btn btn-primary btn-sm" style="margin-right:8px;">
                                             ▶️ Start Repair Work (Set In-Progress)
                                         </button>
                                     ` : `
@@ -217,17 +309,31 @@
                                 <!-- Resolve Form -->
                                 <div class="resolve-box">
                                     <h4>🛠️ Submit Repair Completion Proof</h4>
-                                    <form onsubmit="handleResolveSubmit(event, '${issue.id}')">
+                                    <form onsubmit="handleResolveSubmit(event, '${esc(issue.id)}')">
                                         <label>Completion Notes & Work Summary *</label>
-                                        <textarea id="notes-${issue.id}" placeholder="e.g. Excavated hole, compacted base with gravel, rolled hot-mix asphalt flush with road." required></textarea>
+                                        <textarea id="notes-${esc(issue.id)}" placeholder="e.g. Excavated hole, compacted base with gravel, rolled hot-mix asphalt flush with road." required></textarea>
 
                                         <label>Materials Used & Equipment</label>
-                                        <input type="text" id="materials-${issue.id}" placeholder="e.g. 1.2 tonnes bitumen, compaction roller" value="1.2 tonnes bitumen, compaction roller">
+                                        <input type="text" id="materials-${esc(issue.id)}" placeholder="e.g. 1.2 tonnes bitumen, compaction roller" value="Standard bitumen & compaction roller">
 
-                                        <label>Upload Work Completion Photo (Proof)</label>
-                                        <input type="file" id="repairPhoto-${issue.id}" accept="image/*" style="padding:6px; font-size:13px; background:#fff;">
+                                        <label>Live Repair Completion Photo (Camera Only) *</label>
+                                        <div class="camera-capture-box">
+                                            <button type="button" id="camBtn-${esc(issue.id)}" class="btn btn-primary btn-sm" onclick="openLiveCamera('${esc(issue.id)}')">
+                                                📷 Open Live Camera & Click Photo
+                                            </button>
+                                            <div style="font-size:12px; color:#64748b; margin-top:6px;">
+                                                Click live photo from your device camera directly after completing repair.
+                                            </div>
+                                            <div id="cameraPreviewBox-${esc(issue.id)}" class="camera-preview-wrap">
+                                                <img id="cameraPreviewImg-${esc(issue.id)}" src="" alt="Live repair photo preview">
+                                                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
+                                                    <span style="font-size:12px; color:#15803d; font-weight:700;">✅ Live Camera Photo Captured</span>
+                                                    <button type="button" class="btn btn-secondary btn-sm" onclick="openLiveCamera('${esc(issue.id)}')">🔁 Retake</button>
+                                                </div>
+                                            </div>
+                                        </div>
 
-                                        <button type="submit" class="btn btn-accent btn-block" style="margin-top:14px;">
+                                        <button type="submit" id="resolveBtn-${esc(issue.id)}" class="btn btn-accent btn-block" style="margin-top:14px;">
                                             ✅ Mark as Resolved & Submit Proof
                                         </button>
                                     </form>
@@ -235,18 +341,18 @@
                             ` : `
                                 <div style="margin-top:16px; background:#dcfce7; color:#15803d; padding:12px; border-radius:6px; font-weight:600; font-size:14px;">
                                     ✅ Issue Marked as Resolved. Repair proof verified.
-                                    <p style="font-size:13px; font-weight:normal; margin-top:4px;">${issue.repairNotes || 'Completed.'}</p>
-                                    ${issue.repairPhotoUrl ? `<img src="${issue.repairPhotoUrl}" onerror="this.src='https://images.unsplash.com/photo-1508873696983-2df570464753?auto=format&fit=crop&w=800&q=80'" style="max-width:100%; max-height:160px; border-radius:6px; margin-top:8px; border:1px solid #86efac; object-fit:cover;">` : ''}
+                                    <p style="font-size:13px; font-weight:normal; margin-top:4px;">${esc(issue.repairNotes || 'Completed.')}</p>
+                                    ${issue.repairPhotoUrl ? `<img src="${esc(issue.repairPhotoUrl)}" onerror="this.src='https://images.unsplash.com/photo-1508873696983-2df570464753?auto=format&fit=crop&w=800&q=80'" style="max-width:100%; max-height:160px; border-radius:6px; margin-top:8px; border:1px solid #86efac; object-fit:cover;">` : ''}
                                 </div>
 
                                 ${fb ? `
                                     <div style="margin-top:12px; background:#fefce8; border:1px solid #fef08a; padding:12px; border-radius:6px; font-size:13px; color:#713f12;">
                                         <div style="display:flex; justify-content:space-between; align-items:center;">
                                             <b>⭐ Citizen Review & Satisfaction Feedback:</b>
-                                            <span style="color:#eab308; font-size:15px; font-weight:bold;">${'★'.repeat(fb.rating || 5)}</span>
+                                            <span style="color:#eab308; font-size:15px; font-weight:bold;">${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}</span>
                                         </div>
-                                        <p style="margin:6px 0; font-style:italic;">"${fb.comments || fb.comment || 'Good repair work.'}"</p>
-                                        <div style="font-size:11px; color:#a16207;">By: <b>${fb.citizenName || 'Citizen'}</b> | Rating: <b>${fb.resolutionSpeed || 'Rapid'}</b></div>
+                                        <p style="margin:6px 0; font-style:italic;">"${esc(fb.comments || fb.comment || 'Good repair work.')}"</p>
+                                        <div style="font-size:11px; color:#a16207;">By: <b>${esc(fb.citizenName || 'Citizen')}</b> | Rating: <b>${esc(fb.resolutionSpeed || 'Rapid')}</b></div>
                                     </div>
                                 ` : ''}
                             `}
@@ -254,12 +360,12 @@
 
                         <div class="task-photo">
                             <p style="font-weight:600; font-size:13px; color:var(--text-muted); margin-bottom:6px;">Citizen Reported Photo</p>
-                            <img src="${issue.photoUrl || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=800&q=80'}" onerror="this.src='https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=800&q=80'" alt="Issue photo" style="width:100%; height:180px; object-fit:cover; border-radius:6px; border:1px solid #cbd5e1;">
+                            <img src="${esc(issue.photoUrl || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=800&q=80')}" onerror="this.src='https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=800&q=80'" alt="Issue photo" style="width:100%; height:180px; object-fit:cover; border-radius:6px; border:1px solid #cbd5e1;">
                             
                             <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px; margin-top:10px; font-size:12px; text-align:left;">
                                 <div style="font-weight:700; color:#1e293b;">🤖 AI Vision Assessment:</div>
-                                <div><b>Detected:</b> ${issue.aiDetected || issue.category} (<span style="color:#059669; font-weight:700;">${issue.aiConfidence || '95%'}</span>)</div>
-                                <div style="color:#64748b; margin-top:4px;">${issue.aiHazard || 'Hazard flagged.'}</div>
+                                <div><b>Detected:</b> ${esc(issue.aiDetected || issue.category)} (<span style="color:#059669; font-weight:700;">${esc(issue.aiConfidence || '95%')}</span>)</div>
+                                <div style="color:#64748b; margin-top:4px;">${esc(issue.aiHazard || 'Hazard flagged.')}</div>
                             </div>
 
                             <div style="margin-top:10px;">
@@ -272,38 +378,219 @@
                 `;}).join('');
 
             } catch (err) {
-                container.innerHTML = `<div class="card-box" style="color:red; text-align:center;">Error loading tasks: ${err.message}</div>`;
+                container.innerHTML = `<div class="card-box" style="color:red; text-align:center;">Error loading tasks: ${RoadFix.escapeHtml(err.message)}</div>`;
             }
         }
 
+        const capturedRepairPhotos = {};
+        let activeCameraIssueId = null;
+        let activeMediaStream = null;
+        let currentFacingMode = 'environment';
+        let tempSnapshotDataUrl = '';
+
+        async function openLiveCamera(issueId) {
+            activeCameraIssueId = issueId;
+            tempSnapshotDataUrl = '';
+            document.getElementById('liveCameraModal').style.display = 'flex';
+            await startCameraStream();
+        }
+
+        function setCameraStatus(msg, isError = false) {
+            const el = document.getElementById('cameraStatusMsg');
+            if (!msg) {
+                el.style.display = 'none';
+                return;
+            }
+            el.style.display = 'block';
+            el.style.background = isError ? '#fee2e2' : '#e0f2fe';
+            el.style.color = isError ? '#b91c1c' : '#0369a1';
+            el.style.border = isError ? '1px solid #fca5a5' : '1px solid #bae6fd';
+            el.innerText = msg;
+        }
+
+        function stopCameraStream() {
+            if (activeMediaStream) {
+                activeMediaStream.getTracks().forEach(track => track.stop());
+                activeMediaStream = null;
+            }
+            const video = document.getElementById('cameraVideo');
+            if (video) {
+                video.srcObject = null;
+                video.style.display = 'none';
+            }
+        }
+
+        async function startCameraStream() {
+            stopCameraStream();
+            const video = document.getElementById('cameraVideo');
+            const snapImg = document.getElementById('cameraSnapshotImg');
+            const loading = document.getElementById('cameraLoadingState');
+            const liveControls = document.getElementById('cameraLiveControls');
+            const previewControls = document.getElementById('cameraPreviewControls');
+
+            snapImg.style.display = 'none';
+            previewControls.style.display = 'none';
+            liveControls.style.display = 'none';
+            loading.style.display = 'block';
+            loading.innerText = '📡 Starting live camera...';
+            setCameraStatus('');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                loading.innerText = '⚠️ Live camera API is not supported in this browser or context (requires localhost/HTTPS).';
+                setCameraStatus('Camera unavailable: Browser does not expose navigator.mediaDevices.getUserMedia here.', true);
+                return;
+            }
+
+            try {
+                activeMediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: currentFacingMode },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                });
+                video.srcObject = activeMediaStream;
+                await video.play();
+                loading.style.display = 'none';
+                video.style.display = 'block';
+                liveControls.style.display = 'flex';
+            } catch (err) {
+                stopCameraStream();
+                loading.style.display = 'block';
+                loading.innerText = '📷 Camera could not be opened.';
+                let reason = err && err.message ? err.message : 'Permission denied or no camera found.';
+                if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+                    reason = 'Camera permission denied. Allow camera access in your browser address bar and try again.';
+                } else if (err && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError')) {
+                    reason = 'No camera device found on this system. Connect a webcam or open this portal on a phone with a camera.';
+                }
+                setCameraStatus('⚠️ ' + reason, true);
+            }
+        }
+
+        async function switchCameraFacing() {
+            currentFacingMode = (currentFacingMode === 'environment') ? 'user' : 'environment';
+            await startCameraStream();
+        }
+
+        function captureLiveSnapshot() {
+            const video = document.getElementById('cameraVideo');
+            const canvas = document.getElementById('cameraCanvas');
+            const snapImg = document.getElementById('cameraSnapshotImg');
+            if (!video || !video.videoWidth || !video.videoHeight) {
+                setCameraStatus('⚠️ Camera feed is still loading. Please wait a second and click again.', true);
+                return;
+            }
+
+            const maxW = 1024;
+            const maxH = 768;
+            let w = video.videoWidth;
+            let h = video.videoHeight;
+            if (w > maxW) {
+                h = Math.round((h * maxW) / w);
+                w = maxW;
+            }
+            if (h > maxH) {
+                w = Math.round((w * maxH) / h);
+                h = maxH;
+            }
+
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, w, h);
+            tempSnapshotDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+            stopCameraStream();
+            snapImg.src = tempSnapshotDataUrl;
+            snapImg.style.display = 'block';
+            document.getElementById('cameraLiveControls').style.display = 'none';
+            document.getElementById('cameraPreviewControls').style.display = 'flex';
+            setCameraStatus('✅ Photo captured! Review it and click "Use This Photo".', false);
+        }
+
+        async function retakeLivePhoto() {
+            tempSnapshotDataUrl = '';
+            await startCameraStream();
+        }
+
+        function confirmCapturedPhoto() {
+            if (!activeCameraIssueId || !tempSnapshotDataUrl) return;
+            capturedRepairPhotos[activeCameraIssueId] = tempSnapshotDataUrl;
+
+            const previewBox = document.getElementById(`cameraPreviewBox-${activeCameraIssueId}`);
+            const previewImg = document.getElementById(`cameraPreviewImg-${activeCameraIssueId}`);
+            const camBtn = document.getElementById(`camBtn-${activeCameraIssueId}`);
+            if (previewImg) previewImg.src = tempSnapshotDataUrl;
+            if (previewBox) previewBox.style.display = 'block';
+            if (camBtn) camBtn.innerText = '📷 Retake Live Camera Photo';
+
+            closeLiveCamera();
+        }
+
+        function closeLiveCamera() {
+            stopCameraStream();
+            document.getElementById('liveCameraModal').style.display = 'none';
+        }
+
         async function startWork(issueId) {
-            await RoadFix.updateComplaint(issueId, { status: 'IN_PROGRESS' });
-            loadDepartmentTasks();
+            try {
+                await RoadFix.updateComplaint(issueId, { status: 'IN_PROGRESS' });
+                loadDepartmentTasks();
+            } catch (err) {
+                alert('⚠️ Error starting work: ' + err.message);
+            }
         }
 
         async function handleResolveSubmit(e, issueId) {
             e.preventDefault();
-            const notes = document.getElementById(`notes-${issueId}`).value.trim();
-            const materials = document.getElementById(`materials-${issueId}`).value.trim();
-            const fileInput = document.getElementById(`repairPhoto-${issueId}`);
+            const notesEl = document.getElementById(`notes-${issueId}`);
+            const materialsEl = document.getElementById(`materials-${issueId}`);
+            const submitBtn = document.getElementById(`resolveBtn-${issueId}`);
+            const notes = notesEl ? notesEl.value.trim() : '';
+            const materials = materialsEl ? materialsEl.value.trim() : '';
+            const user = RoadFix.getUser();
 
-            let repairPhotoUrl = "https://images.unsplash.com/photo-1508873696983-2df570464753?auto=format&fit=crop&w=800&q=80";
-            if (fileInput && fileInput.files && fileInput.files[0]) {
-                try {
-                    repairPhotoUrl = await RoadFix.compressImage(fileInput.files[0], 1024, 768, 0.75);
-                } catch (err) {
-                    console.warn("Could not compress repair photo", err);
-                }
+            if (!notes) {
+                alert('⚠️ Please enter completion notes and work summary.');
+                if (notesEl) notesEl.focus();
+                return;
             }
 
-            await RoadFix.updateComplaint(issueId, {
-                status: 'RESOLVED',
-                repairNotes: `${notes} (Materials: ${materials})`,
-                repairPhotoUrl: repairPhotoUrl
-            });
+            const repairPhotoUrl = capturedRepairPhotos[issueId];
+            if (!repairPhotoUrl) {
+                alert('📷 Please click a live repair photo using the "Open Live Camera & Click Photo" button first.');
+                const camBtn = document.getElementById(`camBtn-${issueId}`);
+                if (camBtn) camBtn.focus();
+                return;
+            }
 
-            alert('Complaint resolved successfully! Work proof saved.');
-            loadDepartmentTasks();
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerText = '⏳ Saving Repair Proof to Database...';
+            }
+
+            try {
+                await RoadFix.updateComplaint(issueId, {
+                    status: 'RESOLVED',
+                    officerName: (user && user.fullName) ? user.fullName : 'Field Operations Officer',
+                    materialsUsed: materials || 'Standard repair materials',
+                    repairNotes: materials ? `${notes} (Materials: ${materials})` : notes,
+                    repairPhotoUrl: repairPhotoUrl
+                });
+
+                delete capturedRepairPhotos[issueId];
+                alert('✅ Complaint resolved successfully! Live camera proof saved to MongoDB.');
+                loadDepartmentTasks();
+            } catch (err) {
+                alert('❌ Could not mark resolved: ' + err.message);
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerText = '✅ Mark as Resolved & Submit Proof';
+                }
+            }
         }
     </script>
 </body>

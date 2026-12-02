@@ -50,6 +50,57 @@
             color: #15803d;
             border: 1px solid #86efac;
         }
+
+        .field-error {
+            color: #dc2626;
+            font-size: 12px;
+            margin-top: 4px;
+            display: none;
+            font-weight: 500;
+        }
+
+        .field-hint {
+            color: #64748b;
+            font-size: 11px;
+            margin-top: 3px;
+        }
+
+        input.input-error {
+            border-color: #ef4444 !important;
+            background-color: #fef2f2 !important;
+        }
+
+        .info-note {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1e40af;
+            font-size: 12.5px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            margin-bottom: 18px;
+            line-height: 1.45;
+        }
+
+        .password-wrap {
+            position: relative;
+        }
+
+        .password-wrap input {
+            padding-right: 44px;
+        }
+
+        .toggle-pw {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            color: #64748b;
+            padding: 4px;
+        }
     </style>
 </head>
 <body>
@@ -64,42 +115,46 @@
 
     <div class="container">
         <div class="register-box">
-            <h2>Create New Account</h2>
+            <h2>Create Citizen Account</h2>
             <p class="subtitle">Join RoadFix AI to report and track municipal civic issues</p>
+
+            <div class="info-note">
+                ℹ️ <b>Citizen Registration Only:</b> Field Staff accounts cannot be self-registered. Municipal Admin adds Field Staff directly and provides their login email & password.
+            </div>
 
             <div id="alertBox" class="alert-box"></div>
 
-            <form onsubmit="handleRegister(event)">
-                <label for="fullName">Full Name</label>
-                <input type="text" id="fullName" placeholder="e.g. Ramesh Chandra" required>
+            <form id="registerForm" onsubmit="handleRegister(event)" autocomplete="off" novalidate>
+                <label for="fullName">Full Name *</label>
+                <input type="text" id="fullName" name="rf_reg_fullname" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" onmousedown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" placeholder="e.g. Ramesh Chandra" oninput="clearFieldError('fullName')" required>
+                <div id="err-fullName" class="field-error"></div>
 
-                <label for="email">Email Address</label>
-                <input type="email" id="email" placeholder="e.g. ramesh@gmail.com" required>
+                <label for="email">Email Address *</label>
+                <input type="email" id="email" name="rf_reg_user_email" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" onmousedown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" placeholder="e.g. ramesh@gmail.com" oninput="clearFieldError('email')" required>
+                <div class="field-hint">Must contain '@' and a valid domain (e.g. gmail.com).</div>
+                <div id="err-email" class="field-error"></div>
 
-                <label for="phone">Phone / Mobile Number</label>
-                <input type="tel" id="phone" placeholder="e.g. +91 9876543210" required>
+                <label for="phone">Mobile Number (10 Digits) *</label>
+                <input type="tel" id="phone" name="rf_reg_phone" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" onmousedown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" maxlength="10" inputmode="numeric" placeholder="e.g. 9876543210" oninput="sanitizePhoneInput(this); clearFieldError('phone')" required>
+                <div class="field-hint">Enter exactly 10 digits without +91 or spaces.</div>
+                <div id="err-phone" class="field-error"></div>
 
-                <label for="role">Register As (Role)</label>
-                <select id="role" onchange="toggleDeptField()" required>
-                    <option value="CITIZEN">Citizen (Public User)</option>
-                    <option value="STAFF">Field Staff / Operations Officer</option>
-                    <option value="ADMIN">Municipal Administrator</option>
-                </select>
-
-                <div id="deptGroup" style="display: none;">
-                    <label for="departmentName">Municipal Department</label>
-                    <select id="departmentName">
-                        <option value="Roads & Infrastructure">Roads & Infrastructure</option>
-                        <option value="Sanitation & Waste">Sanitation & Waste</option>
-                        <option value="Electrical & Lighting">Electrical & Lighting</option>
-                        <option value="Water Supply & Drainage">Water Supply & Drainage</option>
-                    </select>
+                <label for="password">Password *</label>
+                <div class="password-wrap">
+                    <input type="password" id="password" name="rf_reg_user_secret" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" onmousedown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" placeholder="Minimum 6 characters" minlength="6" oninput="clearFieldError('password')" required>
+                    <button type="button" class="toggle-pw" onclick="togglePassword('password', this)" aria-label="Show or hide password">👁️</button>
                 </div>
+                <div class="field-hint">Minimum 6 characters required.</div>
+                <div id="err-password" class="field-error"></div>
 
-                <label for="password">Password</label>
-                <input type="password" id="password" placeholder="Create a secure password" minlength="4" required>
+                <label for="confirmPassword">Confirm Password *</label>
+                <div class="password-wrap">
+                    <input type="password" id="confirmPassword" name="rf_reg_user_confirm_secret" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" onmousedown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" placeholder="Re-enter your password" minlength="6" oninput="clearFieldError('confirmPassword')" required>
+                    <button type="button" class="toggle-pw" onclick="togglePassword('confirmPassword', this)" aria-label="Show or hide confirm password">👁️</button>
+                </div>
+                <div id="err-confirmPassword" class="field-error"></div>
 
-                <button type="submit" id="regBtn" class="btn btn-primary btn-block">Create Account</button>
+                <button type="submit" id="regBtn" class="btn btn-primary btn-block">Create Citizen Account</button>
             </form>
 
             <p style="text-align:center; margin-top:20px; font-size:14px; color:var(--text-muted);">
@@ -116,10 +171,99 @@
 
     <script src="js/api.js"></script>
     <script>
-        function toggleDeptField() {
-            const role = document.getElementById('role').value;
-            const deptGroup = document.getElementById('deptGroup');
-            deptGroup.style.display = (role === 'STAFF' || role === 'DEPARTMENT_OFFICER') ? 'block' : 'none';
+        function clearRegisterAutofill() {
+            ['fullName', 'email', 'phone', 'password', 'confirmPassword'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el && document.activeElement !== el && el.hasAttribute('readonly')) {
+                    el.value = '';
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            clearRegisterAutofill();
+            setTimeout(clearRegisterAutofill, 80);
+            setTimeout(clearRegisterAutofill, 250);
+        });
+        window.addEventListener('pageshow', clearRegisterAutofill);
+
+        function sanitizePhoneInput(el) {
+            el.value = el.value.replace(/\D/g, '').slice(0, 10);
+        }
+
+        function togglePassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            btn.innerText = isHidden ? '🙈' : '👁️';
+        }
+
+        function setFieldError(id, msg) {
+            const input = document.getElementById(id);
+            const err = document.getElementById(`err-${id}`);
+            if (input) input.classList.add('input-error');
+            if (err) {
+                err.innerText = msg;
+                err.style.display = 'block';
+            }
+        }
+
+        function clearFieldError(id) {
+            const input = document.getElementById(id);
+            const err = document.getElementById(`err-${id}`);
+            if (input) input.classList.remove('input-error');
+            if (err) err.style.display = 'none';
+        }
+
+        function validateRegisterForm(fullName, email, phone, password, confirmPassword) {
+            let valid = true;
+            ['fullName', 'email', 'phone', 'password', 'confirmPassword'].forEach(clearFieldError);
+
+            if (!fullName) {
+                setFieldError('fullName', 'Full Name is required.');
+                valid = false;
+            } else if (!RoadFix.validateName(fullName)) {
+                setFieldError('fullName', 'Enter a valid Full Name (at least 2 letters, no numbers/symbols).');
+                valid = false;
+            }
+
+            if (!email) {
+                setFieldError('email', 'Email address is required.');
+                valid = false;
+            } else if (!email.includes('@')) {
+                setFieldError('email', "Email must contain '@' (e.g. ramesh@gmail.com).");
+                valid = false;
+            } else if (!RoadFix.validateEmail(email)) {
+                setFieldError('email', 'Please enter a valid email address (e.g. name@domain.com).');
+                valid = false;
+            }
+
+            if (!phone) {
+                setFieldError('phone', 'Mobile number is required.');
+                valid = false;
+            } else if (!RoadFix.validatePhone(phone)) {
+                setFieldError('phone', 'Mobile number must be exactly 10 digits (e.g. 9876543210).');
+                valid = false;
+            }
+
+            if (!password) {
+                setFieldError('password', 'Password is required.');
+                valid = false;
+            } else if (!RoadFix.validatePassword(password, 6)) {
+                setFieldError('password', 'Password must be at least 6 characters long.');
+                valid = false;
+            }
+
+            if (!confirmPassword) {
+                setFieldError('confirmPassword', 'Please confirm your password.');
+                valid = false;
+            } else if (password !== confirmPassword) {
+                setFieldError('confirmPassword', 'Passwords do not match.');
+                valid = false;
+            }
+
+            return valid;
         }
 
         async function handleRegister(e) {
@@ -129,22 +273,29 @@
             const fullName = document.getElementById('fullName').value.trim();
             const email = document.getElementById('email').value.trim();
             const phone = document.getElementById('phone').value.trim();
-            const role = document.getElementById('role').value;
-            const departmentName = (role === 'STAFF' || role === 'DEPARTMENT_OFFICER') ? document.getElementById('departmentName').value : null;
             const password = document.getElementById('password').value.trim();
+            const confirmPassword = document.getElementById('confirmPassword').value.trim();
+
+            alertBox.style.display = 'none';
+
+            if (!validateRegisterForm(fullName, email, phone, password, confirmPassword)) {
+                alertBox.className = 'alert-box alert-error';
+                alertBox.innerText = 'Please fix the highlighted validation errors before submitting.';
+                alertBox.style.display = 'block';
+                return;
+            }
 
             btn.disabled = true;
             btn.innerText = 'Creating account in database...';
-            alertBox.style.display = 'none';
 
             try {
                 const response = await RoadFix.register({
-                    fullName, email, phone, role, departmentName, password
+                    fullName, email, phone, role: 'CITIZEN', departmentName: null, password
                 });
 
                 if (response.success) {
                     alertBox.className = 'alert-box alert-success';
-                    alertBox.innerText = '✅ Account registered successfully in database! Redirecting to login...';
+                    alertBox.innerText = '✅ Citizen account registered successfully in database! Redirecting to login...';
                     alertBox.style.display = 'block';
 
                     setTimeout(() => {
@@ -155,14 +306,14 @@
                     alertBox.innerText = response.message || 'Registration failed.';
                     alertBox.style.display = 'block';
                     btn.disabled = false;
-                    btn.innerText = 'Create Account';
+                    btn.innerText = 'Create Citizen Account';
                 }
             } catch (err) {
                 alertBox.className = 'alert-box alert-error';
                 alertBox.innerText = 'Error: ' + err.message;
                 alertBox.style.display = 'block';
                 btn.disabled = false;
-                btn.innerText = 'Create Account';
+                btn.innerText = 'Create Citizen Account';
             }
         }
     </script>

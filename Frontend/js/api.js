@@ -1,12 +1,11 @@
-// RoadFix AI - Simple & Clean JavaScript Manager
-// Works automatically with Backend OR in offline/standalone browser mode!
+// RoadFix AI - API & Client Manager (MongoDB Backend Edition)
 
 // Auto-detect production domain or local fallback
 const API_BASE = (typeof window !== 'undefined' && window.location.origin && window.location.origin !== 'null' && !window.location.origin.startsWith('file:'))
     ? `${window.location.origin}/api`
-    : 'http://localhost:8080/api';
+    : 'http://localhost:8082/api';
 
-// Realistic AI Safety Inspection Engine Database
+// Realistic AI Safety Inspection Engine
 const AI_PREDICTIONS = {
     "Pothole": {
         detected: "Road Surface Pothole (Depth: ~14 cm)",
@@ -45,7 +44,7 @@ const AI_PREDICTIONS = {
     }
 };
 
-// Realistic category-matched high-definition road hazard photos
+// Category-matched default road hazard photos
 const CATEGORY_DEFAULT_PHOTOS = {
     "Pothole": "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=1200&q=80",
     "Street Light": "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=1200&q=80",
@@ -55,19 +54,6 @@ const CATEGORY_DEFAULT_PHOTOS = {
     "Garbage": "https://images.unsplash.com/photo-1530587191325-3db32d826c18?auto=format&fit=crop&w=1200&q=80",
     "Other": "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=1200&q=80"
 };
-
-// Clean initial state (zero dummy complaints)
-const INITIAL_COMPLAINTS = [];
-
-// Essential administrative and test credentials
-const DEFAULT_USERS = [
-    { id: "USR-101", fullName: "Municipal Administrator", email: "admin@roadfix.ai", phone: "+91 9811002233", role: "ADMIN", departmentName: "Administration", password: "admin123" },
-    { id: "USR-102", fullName: "Inspector Rajesh Kumar", email: "dept.roads@roadfix.ai", phone: "+91 9822334455", role: "STAFF", departmentName: "Roads & Infrastructure", password: "dept123" },
-    { id: "USR-103", fullName: "Aarav Sharma", email: "citizen@roadfix.ai", phone: "+91 9844556677", role: "CITIZEN", departmentName: null, password: "citizen123" }
-];
-
-// Clean initial state (zero dummy feedback)
-const DEFAULT_FEEDBACKS = [];
 
 const DEFAULT_SLIDES = [
     {
@@ -116,151 +102,153 @@ const DEFAULT_SLIDES = [
     }
 ];
 
-function initStorage() {
-    if (!localStorage.getItem('roadfix_complaints')) {
-        localStorage.setItem('roadfix_complaints', JSON.stringify([]));
-    }
-    if (!localStorage.getItem('roadfix_users')) {
-        localStorage.setItem('roadfix_users', JSON.stringify(DEFAULT_USERS));
-    }
-    if (!localStorage.getItem('roadfix_feedbacks')) {
-        localStorage.setItem('roadfix_feedbacks', JSON.stringify([]));
-    }
-    if (!localStorage.getItem('roadfix_slides')) {
-        localStorage.setItem('roadfix_slides', JSON.stringify(DEFAULT_SLIDES));
-    }
-}
-initStorage();
-
 const RoadFix = {
     CATEGORY_DEFAULT_PHOTOS,
     AI_PREDICTIONS,
 
-    // 1. Get all complaints
-    async getComplaints() {
-        let serverComplaints = [];
+    escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    },
+
+    // Validation Helpers
+    validateEmail(email) {
+        const val = (email || '').trim();
+        return val.includes('@') && /^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(val);
+    },
+
+    validatePhone(phone) {
+        const digits = (phone || '').replace(/\s+/g, '');
+        return /^\d{10}$/.test(digits);
+    },
+
+    validateName(name) {
+        const val = (name || '').trim();
+        return val.length >= 2 && /^[A-Za-z\s.]{2,60}$/.test(val);
+    },
+
+    validatePassword(password, minLen = 6) {
+        const val = (password || '').trim();
+        return val.length >= minLen;
+    },
+
+    async fetchWithTimeout(url, options = {}, timeoutMs = 25000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            const res = await fetch(`${API_BASE}/complaints`);
+            return await fetch(url, { ...options, signal: controller.signal });
+        } catch (err) {
+            if (err && err.name === 'AbortError') {
+                throw new Error('Request timed out. Please check your internet/server connection and try again.');
+            }
+            throw err;
+        } finally {
+            clearTimeout(timer);
+        }
+    },
+
+    // 1. Get all complaints directly from MongoDB backend
+    async getComplaints(emailFilter = null) {
+        const url = emailFilter
+            ? `${API_BASE}/complaints?email=${encodeURIComponent(emailFilter)}`
+            : `${API_BASE}/complaints`;
+        try {
+            const res = await fetch(url);
             if (res.ok) {
-                serverComplaints = await res.json();
+                const list = await res.json();
+                return Array.isArray(list) ? list : [];
             }
-        } catch (e) {}
-
-        const localComplaints = JSON.parse(localStorage.getItem('roadfix_complaints') || '[]');
-
-        // Merge server and local complaints safely by ID
-        const mergedMap = new Map();
-        serverComplaints.forEach(c => {
-            if (c && c.id) mergedMap.set(c.id.toUpperCase(), c);
-        });
-
-        localComplaints.forEach(c => {
-            if (c && c.id) {
-                const key = c.id.toUpperCase();
-                if (!mergedMap.has(key)) {
-                    mergedMap.set(key, c);
-                    // Sync to backend
-                    fetch(`${API_BASE}/complaints`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(c)
-                    }).catch(() => {});
-                }
-            }
-        });
-
-        const allComplaints = Array.from(mergedMap.values());
-        try {
-            localStorage.setItem('roadfix_complaints', JSON.stringify(allComplaints));
-        } catch (e) {}
-        return allComplaints;
+            console.warn("Failed to fetch complaints from backend:", res.status);
+            return [];
+        } catch (e) {
+            console.warn("Backend not reachable while fetching complaints:", e);
+            return [];
+        }
     },
 
     // 2. Add new complaint with AI Prediction & User Uploaded Image
     async addComplaint(complaint) {
-        if (!complaint.id) {
-            complaint.id = "RF-" + Math.floor(100 + Math.random() * 900);
-        }
         complaint.status = "SUBMITTED";
         complaint.department = "Pending Assignment";
         complaint.date = new Date().toISOString().split('T')[0];
 
-        // Attach realistic AI Prediction
+        // Attach AI Prediction
         const ai = AI_PREDICTIONS[complaint.category] || AI_PREDICTIONS["Other"];
         complaint.aiDetected = ai.detected;
         complaint.aiConfidence = ai.confidence;
         complaint.aiHazard = ai.hazard;
 
         if (!complaint.photoUrl) {
-            complaint.photoUrl = "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=800&q=80";
+            complaint.photoUrl = CATEGORY_DEFAULT_PHOTOS[complaint.category] || CATEGORY_DEFAULT_PHOTOS["Other"];
         }
 
-        // Try backend
-        try {
-            const res = await fetch(`${API_BASE}/complaints`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(complaint)
-            });
-            if (res.ok) {
-                const saved = await res.json();
-                complaint = saved;
-            }
-        } catch (e) {
-            console.warn("Backend offline, saving complaint locally", e);
+        const res = await this.fetchWithTimeout(`${API_BASE}/complaints`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(complaint)
+        }, 30000);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data.message || `Server error (${res.status}) while saving complaint.`);
         }
-
-        // Save into local database safely
         try {
-            const list = JSON.parse(localStorage.getItem('roadfix_complaints') || '[]');
-            const idx = list.findIndex(c => c && c.id && c.id.toUpperCase() === complaint.id.toUpperCase());
-            if (idx >= 0) {
-                list[idx] = complaint;
-            } else {
-                list.unshift(complaint);
-            }
-            localStorage.setItem('roadfix_complaints', JSON.stringify(list));
-            localStorage.setItem('lastComplaintId', complaint.id);
-        } catch (storageErr) {
-            console.error("Local storage error while saving complaint", storageErr);
-        }
-        return complaint;
+            localStorage.setItem('lastComplaintId', data.id);
+        } catch (e) {}
+        return data;
     },
 
     // 3. Track complaint by ID
     async getComplaintById(id) {
-        const cleanId = id.trim().toUpperCase();
+        const cleanId = (id || '').trim().toUpperCase();
+        if (!cleanId) return null;
         try {
-            const res = await fetch(`${API_BASE}/complaints/${cleanId}`);
+            const res = await fetch(`${API_BASE}/complaints/${encodeURIComponent(cleanId)}`);
             if (res.ok) return await res.json();
-        } catch (e) {}
-
-        const list = JSON.parse(localStorage.getItem('roadfix_complaints') || '[]');
-        return list.find(c => c.id.toUpperCase() === cleanId) || null;
+            return null;
+        } catch (e) {
+            console.warn("Backend not reachable while tracking complaint:", e);
+            return null;
+        }
     },
 
     // 4. Update complaint status / department / repair photo
     async updateComplaint(id, updates) {
-        try {
-            await fetch(`${API_BASE}/complaints/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(updates)
-            });
-        } catch (e) {}
-
-        const list = JSON.parse(localStorage.getItem('roadfix_complaints') || '[]');
-        const item = list.find(c => c.id.toUpperCase() === id.toUpperCase());
-        if (item) {
-            Object.assign(item, updates);
-            localStorage.setItem('roadfix_complaints', JSON.stringify(list));
+        const res = await this.fetchWithTimeout(`${API_BASE}/complaints/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(updates)
+        }, 30000);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data.message || `Server error (${res.status}) while updating complaint.`);
         }
-        return item;
+        return data;
+    },
+
+    // 4b. Delete complaint by ID (Admin)
+    async deleteComplaint(id) {
+        const res = await fetch(`${API_BASE}/complaints/${encodeURIComponent(id)}`, {
+            method: 'DELETE'
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data.message || `Server error (${res.status}) while deleting complaint.`);
+        }
+        return data;
     },
 
     // 5. Auth session helpers
     getUser() {
-        return JSON.parse(localStorage.getItem('roadfix_user') || 'null');
+        try {
+            return JSON.parse(localStorage.getItem('roadfix_user') || 'null');
+        } catch (e) {
+            return null;
+        }
     },
 
     setUser(user) {
@@ -272,15 +260,24 @@ const RoadFix = {
         window.location.href = 'login.html';
     },
 
-    // 6. Simple Stats
+    // 6. Real-time Stats from MongoDB
     async getStats() {
-        const list = await this.getComplaints();
+        try {
+            const res = await fetch(`${API_BASE}/complaints/stats`);
+            if (res.ok) {
+                return await res.json();
+            }
+        } catch (e) {}
         return {
-            totalIssues: list.length,
-            resolved: list.filter(c => c.status === 'RESOLVED').length,
-            inProgress: list.filter(c => c.status === 'IN_PROGRESS' || c.status === 'ASSIGNED').length,
-            submitted: list.filter(c => c.status === 'SUBMITTED').length,
-            averageRating: 4.9
+            totalIssues: 0,
+            submitted: 0,
+            verified: 0,
+            assigned: 0,
+            inProgress: 0,
+            resolved: 0,
+            rejected: 0,
+            totalFeedbacks: 0,
+            averageRating: 0
         };
     },
 
@@ -308,7 +305,7 @@ const RoadFix = {
                 <a href="complaints.html">Community Issues</a>
                 <a href="track.html">Track Issue</a>
                 <span style="color:#8fd3c7;font-size:13px;padding:3px 8px;background:rgba(255,255,255,0.12);border-radius:4px;margin-left:6px;">
-                    👷 Staff
+                    👷 ${this.escapeHtml(user.fullName || 'Staff')}
                 </span>
                 <a href="javascript:RoadFix.logout()" style="color:#fca5a5;margin-left:6px;font-weight:600;">Logout</a>
             `;
@@ -320,7 +317,7 @@ const RoadFix = {
                 <a href="complaints.html">Community Issues</a>
                 <a href="feedback.html">Feedback</a>
                 <span style="color:#8fd3c7;font-size:13px;padding:3px 8px;background:rgba(255,255,255,0.12);border-radius:4px;margin-left:6px;">
-                    👤 ${user.fullName || 'Citizen'}
+                    👤 ${this.escapeHtml(user.fullName || 'Citizen')}
                 </span>
                 <a href="javascript:RoadFix.logout()" style="color:#fca5a5;margin-left:6px;font-weight:600;">Logout</a>
             `;
@@ -337,63 +334,41 @@ const RoadFix = {
         nav.innerHTML = html;
     },
 
-    // 8. Register User in Database
+    // 8. Register User in MongoDB
     async register(userData) {
         userData.email = (userData.email || '').trim().toLowerCase();
         userData.role = (userData.role || 'CITIZEN').toUpperCase();
         if (userData.role === 'DEPARTMENT_OFFICER') userData.role = 'STAFF';
 
-        // 1. Try Backend API
         try {
             const res = await fetch(`${API_BASE}/auth/register`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(userData)
             });
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.success) {
                 return { success: false, message: data.message || "Registration failed on server." };
             }
-            // Save in localStorage as well for offline parity
-            const users = JSON.parse(localStorage.getItem('roadfix_users') || '[]');
-            const idx = users.findIndex(u => u && u.email && u.email.toLowerCase() === userData.email);
-            if (idx >= 0) {
-                users[idx] = data.user || userData;
-            } else {
-                users.push(data.user || userData);
-            }
-            localStorage.setItem('roadfix_users', JSON.stringify(users));
-            return { success: true, user: data.user || userData, message: "Account registered successfully in database!" };
+            return { success: true, user: data.user || userData, message: data.message || "Account registered successfully in MongoDB!" };
         } catch (e) {
-            console.warn("Backend API not reachable, saving to local browser database", e);
-            // Offline fallback: save into local database
-            const users = JSON.parse(localStorage.getItem('roadfix_users') || '[]');
-            const exists = users.some(u => u && u.email && u.email.toLowerCase() === userData.email);
-            if (exists) {
-                return { success: false, message: `User with email '${userData.email}' is already registered in database. Please log in.` };
-            }
-            userData.id = "USR-" + (100 + users.length + 1);
-            userData.createdAt = new Date().toISOString().split('T')[0];
-            users.push(userData);
-            localStorage.setItem('roadfix_users', JSON.stringify(users));
-            return { success: true, user: userData, message: "Account registered successfully in database!" };
+            return { success: false, message: "Cannot reach backend server on port 8082. Please start the backend with run.bat." };
         }
     },
 
-    // 9. Login User with Database Verification
+    // 9. Login User with MongoDB Verification
     async login(email, password, role) {
         email = (email || '').trim().toLowerCase();
         password = (password || '').trim();
         role = (role || 'CITIZEN').toUpperCase();
 
-        // 1. Try Backend API
         try {
             const res = await fetch(`${API_BASE}/auth/login`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, password, role })
             });
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
             if (res.ok && data.success) {
                 const activeUser = data.user || {
                     email: data.email || email,
@@ -402,106 +377,70 @@ const RoadFix = {
                 };
                 this.setUser(activeUser);
                 return { success: true, user: activeUser, message: data.message || "Login successful!" };
-            } else {
-                return { success: false, message: data.message || "Invalid credentials." };
             }
+            return { success: false, message: data.message || "Invalid credentials." };
         } catch (e) {
-            console.warn("Backend API not reachable, verifying against local database", e);
-            // Offline fallback: verify against local database
-            const users = JSON.parse(localStorage.getItem('roadfix_users') || '[]');
-            const found = users.find(u => u && u.email && u.email.toLowerCase() === email);
-            if (!found) {
-                return { success: false, message: `Account with email '${email}' not found in database. Please register first.` };
-            }
-            if (found.password !== password) {
-                return { success: false, message: "Incorrect password. Please try again." };
-            }
-            const activeUser = {
-                id: found.id,
-                fullName: found.fullName,
-                email: found.email,
-                role: found.role,
-                departmentName: found.departmentName
-            };
-            this.setUser(activeUser);
-            return { success: true, user: activeUser, message: "Login successful!" };
+            return { success: false, message: "Cannot reach backend server. Please make sure the Spring Boot server is running." };
         }
     },
 
-    // 10. Get all registered users from database
+    // 10. Get all registered users from MongoDB
     async getUsers() {
-        let serverUsers = [];
         try {
-            const res = await fetch(`${API_BASE}/auth/users`);
+            const res = await this.fetchWithTimeout(`${API_BASE}/auth/users`, {}, 15000);
             if (res.ok) {
-                serverUsers = await res.json();
+                const list = await res.json();
+                return Array.isArray(list) ? list : [];
             }
         } catch (e) {}
-
-        const localUsers = JSON.parse(localStorage.getItem('roadfix_users') || '[]');
-
-        // Merge server and local users safely by email
-        const mergedMap = new Map();
-        serverUsers.forEach(u => {
-            if (u && u.email) mergedMap.set(u.email.toLowerCase(), u);
-        });
-
-        localUsers.forEach(u => {
-            if (u && u.email) {
-                const key = u.email.toLowerCase();
-                if (!mergedMap.has(key)) {
-                    mergedMap.set(key, u);
-                    // Sync to backend
-                    fetch(`${API_BASE}/auth/register`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(u)
-                    }).catch(() => {});
-                }
-            }
-        });
-
-        const allUsers = Array.from(mergedMap.values());
-        try {
-            localStorage.setItem('roadfix_users', JSON.stringify(allUsers));
-        } catch (e) {}
-        return allUsers;
+        return [];
     },
 
-    // 11. Feedbacks Management
+    // 10b. Admin: Add Field Staff account
+    async addStaff(staffData) {
+        const user = this.getUser();
+        const payload = {
+            ...staffData,
+            adminEmail: user && user.email ? user.email : ''
+        };
+        try {
+            const res = await this.fetchWithTimeout(`${API_BASE}/admin/staff`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }, 20000);
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                return { success: false, message: data.message || 'Failed to add Field Staff.' };
+            }
+            return data;
+        } catch (e) {
+            return { success: false, message: e.message || 'Cannot reach backend server.' };
+        }
+    },
+
+    // 10c. Admin: Delete non-admin user
+    async deleteUser(id) {
+        const res = await this.fetchWithTimeout(`${API_BASE}/auth/users/${encodeURIComponent(id)}`, {
+            method: 'DELETE'
+        }, 15000);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || `Server error (${res.status}) while deleting user.`);
+        }
+        return data;
+    },
+
+    // 11. Feedbacks Management (MongoDB)
     async getFeedbacks() {
-        let serverFeedbacks = [];
         try {
             const res = await fetch(`${API_BASE}/feedback`);
             if (res.ok) {
-                serverFeedbacks = await res.json();
+                const list = await res.json();
+                return Array.isArray(list) ? list : [];
             }
         } catch (e) {}
-
-        const localFeedbacks = JSON.parse(localStorage.getItem('roadfix_feedbacks') || '[]');
-        const mergedMap = new Map();
-        serverFeedbacks.forEach(f => {
-            const key = (f.complaintId || '') + '_' + (f.citizenEmail || f.citizenName || '');
-            mergedMap.set(key, f);
-        });
-
-        localFeedbacks.forEach(f => {
-            const key = (f.complaintId || '') + '_' + (f.citizenEmail || f.citizenName || '');
-            if (!mergedMap.has(key)) {
-                mergedMap.set(key, f);
-                fetch(`${API_BASE}/feedback`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(f)
-                }).catch(() => {});
-            }
-        });
-
-        const allFeedbacks = Array.from(mergedMap.values());
-        try {
-            localStorage.setItem('roadfix_feedbacks', JSON.stringify(allFeedbacks));
-        } catch (e) {}
-        return allFeedbacks;
+        return [];
     },
 
     async submitFeedback(feedbackData) {
@@ -511,47 +450,50 @@ const RoadFix = {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(feedbackData)
             });
-            if (res.ok) {
-                const data = await res.json();
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success) {
                 return data;
             }
-        } catch (e) {}
-        const list = JSON.parse(localStorage.getItem('roadfix_feedbacks') || '[]');
-        list.unshift(feedbackData);
-        localStorage.setItem('roadfix_feedbacks', JSON.stringify(list));
-        return { success: true, message: "Feedback recorded successfully in database!" };
-    },
-
-    // 12. Carousel Slides (Frontend UI only - No database overhead)
-    getSlides() {
-        try {
-            const stored = localStorage.getItem('roadfix_slides');
-            if (stored) {
-                const parsed = JSON.parse(stored);
-                if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-            }
-        } catch (e) {}
-        return DEFAULT_SLIDES;
-    },
-
-    updateSlide(index, slideData) {
-        const slides = this.getSlides();
-        if (slides[index]) {
-            Object.assign(slides[index], slideData);
-            try {
-                localStorage.setItem('roadfix_slides', JSON.stringify(slides));
-            } catch (err) {
-                console.error("Storage error updating slide", err);
-            }
+            return { success: false, message: data.message || "Failed to save feedback." };
+        } catch (e) {
+            return { success: false, message: "Cannot reach backend server to save feedback." };
         }
-        return slides;
     },
 
-    resetSlides() {
+    // 12. Carousel Slides (MongoDB backed with default fallback)
+    async getSlides() {
         try {
-            localStorage.setItem('roadfix_slides', JSON.stringify(DEFAULT_SLIDES));
+            const res = await fetch(`${API_BASE}/slides`);
+            if (res.ok) {
+                const slides = await res.json();
+                if (Array.isArray(slides) && slides.length > 0) return slides;
+            }
         } catch (e) {}
         return DEFAULT_SLIDES;
+    },
+
+    async updateSlide(index, slideData) {
+        const res = await fetch(`${API_BASE}/slides/${index}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(slideData)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data.message || `Server error (${res.status}) while updating slide.`);
+        }
+        return data;
+    },
+
+    async resetSlides() {
+        const res = await fetch(`${API_BASE}/slides/reset`, {
+            method: 'POST'
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data.message || `Server error (${res.status}) while resetting slides.`);
+        }
+        return data;
     },
 
     // 13. Image Compressor (Auto-scales user photos to lightweight ~80KB web-friendly JPEG)
@@ -591,7 +533,7 @@ const RoadFix = {
         });
     },
 
-    // 9. Auth Guard: Prevent direct search / direct URL page opening without login
+    // 14. Auth Guard
     requireAuth(requiredRole = null, customMessage = null) {
         const user = this.getUser();
         if (!user) {
@@ -602,7 +544,7 @@ const RoadFix = {
         }
 
         if (requiredRole) {
-            const isMatch = (user.role === requiredRole) || 
+            const isMatch = (user.role === requiredRole) ||
                             (requiredRole === 'STAFF' && user.role === 'DEPARTMENT_OFFICER');
             if (!isMatch) {
                 sessionStorage.setItem('auth_msg', `⚠️ Access Restricted: You must be logged in as ${requiredRole} to view that portal.`);
@@ -615,6 +557,14 @@ const RoadFix = {
         return true;
     }
 };
+
+// Clear any legacy dummy localStorage keys from older builds
+try {
+    localStorage.removeItem('roadfix_complaints');
+    localStorage.removeItem('roadfix_users');
+    localStorage.removeItem('roadfix_feedbacks');
+    localStorage.removeItem('roadfix_slides');
+} catch (e) {}
 
 window.RoadFixAPI = RoadFix;
 

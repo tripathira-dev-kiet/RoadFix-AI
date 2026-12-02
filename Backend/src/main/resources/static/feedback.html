@@ -192,30 +192,59 @@
         async function handleFeedbackSubmit(e) {
             e.preventDefault();
             const btn = document.getElementById('feedbackBtn');
+            const complaintId = document.getElementById('complaintId').value.trim();
+            const comment = document.getElementById('comment').value.trim();
+            const email = document.getElementById('citizenEmail').value.trim();
+
+            if (!complaintId) {
+                alert('⚠️ Please enter your Complaint Tracking ID.');
+                return;
+            }
+            if (comment.length < 3) {
+                alert('⚠️ Please enter your feedback comments.');
+                return;
+            }
+            if (email && !RoadFix.validateEmail(email)) {
+                alert("⚠️ Please enter a valid email address containing '@' (or leave it blank).");
+                return;
+            }
+
             btn.disabled = true;
+            btn.innerText = '⏳ Submitting Feedback...';
 
             const user = RoadFix.getUser();
-            const email = document.getElementById('citizenEmail').value.trim();
             const speedVal = document.getElementById('speedValue').value;
             const speedText = speedVal === '5' ? 'Rapid & Efficient' : 
                              (speedVal === '4' ? 'Quick' : 
                              (speedVal === '3' ? 'Acceptable' : 'Delayed'));
 
             const feedbackData = {
-                complaintId: document.getElementById('complaintId').value.trim(),
+                complaintId: complaintId,
                 citizenName: (user && user.fullName) ? user.fullName : (email.includes('@') ? email.split('@')[0] : 'Citizen'),
                 citizenEmail: email,
                 rating: parseInt(document.getElementById('ratingValue').value, 10),
                 resolutionSpeed: speedText,
                 experience: document.getElementById('experience').value,
-                comments: document.getElementById('comment').value.trim(),
+                comments: comment,
                 date: new Date().toISOString().split('T')[0]
             };
 
-            await RoadFix.submitFeedback(feedbackData);
+            try {
+                const res = await RoadFix.submitFeedback(feedbackData);
+                if (!res || !res.success) {
+                    alert('❌ Could not submit feedback: ' + (res && res.message ? res.message : 'Server error'));
+                    btn.disabled = false;
+                    btn.innerText = '🚀 Submit Citizen Feedback';
+                    return;
+                }
 
-            document.getElementById('feedbackForm').style.display = 'none';
-            document.getElementById('successBox').style.display = 'block';
+                document.getElementById('feedbackForm').style.display = 'none';
+                document.getElementById('successBox').style.display = 'block';
+            } catch (err) {
+                alert('❌ Error submitting feedback: ' + err.message);
+                btn.disabled = false;
+                btn.innerText = '🚀 Submit Citizen Feedback';
+            }
         }
     </script>
 </body>

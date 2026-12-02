@@ -240,9 +240,11 @@
                     <select id="statusFilter" onchange="filterMyComplaints()" style="padding:7px 12px; font-size:13px; border-radius:6px; border:1px solid #cbd5e1;">
                         <option value="ALL">All Statuses</option>
                         <option value="SUBMITTED">Submitted</option>
+                        <option value="VERIFIED">Verified</option>
                         <option value="ASSIGNED">Assigned</option>
                         <option value="IN_PROGRESS">In Progress</option>
                         <option value="RESOLVED">Resolved</option>
+                        <option value="REJECTED">Rejected</option>
                     </select>
                 </div>
             </div>
@@ -279,7 +281,8 @@
 
         async function loadCitizenDashboard() {
             try {
-                const all = await RoadFix.getComplaints();
+                const user = RoadFix.getUser();
+                const all = await RoadFix.getComplaints(user && user.email ? user.email : null);
                 myComplaints = all;
 
                 // Update Stats
@@ -322,23 +325,25 @@
                 return;
             }
 
+            const esc = RoadFix.escapeHtml;
+            const fallbackPhoto = 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=200&auto=format&fit=crop';
             container.innerHTML = list.map(c => `
                 <div class="complaint-item-card">
-                    <img class="c-thumb" src="${c.photoUrl || 'images/default-issue.jpg'}" onerror="this.src='https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=200&auto=format&fit=crop'" alt="${c.title}">
+                    <img class="c-thumb" src="${esc(c.photoUrl || fallbackPhoto)}" onerror="this.src='${fallbackPhoto}'" alt="${esc(c.title)}">
                     <div class="c-details">
                         <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; flex-wrap:wrap;">
-                            <span class="badge badge-${c.status}">${(c.status || 'SUBMITTED').replace('_', ' ')}</span>
-                            <span class="sev-${c.severity || 'Medium'}">${c.severity || 'Medium'}</span>
-                            <span style="font-size:12px; font-weight:700; color:#0369a1;">${c.id}</span>
+                            <span class="badge badge-${esc(c.status)}">${esc((c.status || 'SUBMITTED').replace('_', ' '))}</span>
+                            <span class="sev-${esc(c.severity || 'Medium')}">${esc(c.severity || 'Medium')}</span>
+                            <span style="font-size:12px; font-weight:700; color:#0369a1;">${esc(c.id)}</span>
                         </div>
-                        <h3 style="font-size:16px; color:var(--primary); margin-bottom:4px;">${c.title}</h3>
+                        <h3 style="font-size:16px; color:var(--primary); margin-bottom:4px;">${esc(c.title)}</h3>
                         <div class="c-meta">
-                            <span>📍 ${c.location}</span>
-                            <span>🏷️ ${c.category}</span>
-                            <span>📅 ${c.date || 'Recent'}</span>
+                            <span>📍 ${esc(c.location)}</span>
+                            <span>🏷️ ${esc(c.category)}</span>
+                            <span>📅 ${esc(c.date || 'Recent')}</span>
                         </div>
                         <div style="font-size:12px; background:#f0f9ff; border:1px solid #bae6fd; color:#0369a1; padding:6px 10px; border-radius:6px; display:inline-block;">
-                            🤖 <b>AI Vision:</b> ${c.aiDetected || c.category} (${c.aiConfidence || '95%'})
+                            🤖 <b>AI Vision:</b> ${esc(c.aiDetected || c.category)} (${esc(c.aiConfidence || '95%')})
                         </div>
                     </div>
                     <div class="c-actions">

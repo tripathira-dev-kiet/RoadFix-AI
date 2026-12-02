@@ -15,8 +15,8 @@ public class RoadFixApplication {
         SpringApplication.run(RoadFixApplication.class, args);
         System.out.println("==================================================");
         System.out.println("  RoadFix AI (MongoDB Edition) Running!");
-        System.out.println("  Portal URL : http://localhost:" + System.getProperty("PORT", "8080") + "/");
-        System.out.println("  API Status : http://localhost:" + System.getProperty("PORT", "8080") + "/api/database/status");
+        System.out.println("  Portal URL : http://localhost:" + System.getProperty("PORT", "8082") + "/");
+        System.out.println("  API Status : http://localhost:" + System.getProperty("PORT", "8082") + "/api/database/status");
         System.out.println("  Active Mongo URI: " + maskMongoUri(System.getProperty("MONGODB_URI", "mongodb://localhost:27017/roadfix_db")));
         System.out.println("==================================================");
     }

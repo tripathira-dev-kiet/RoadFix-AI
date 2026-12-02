@@ -244,10 +244,10 @@ textarea {
 }
 
 /* Severity Badges */
-.sev-LOW { color: #16a34a; font-weight: bold; }
-.sev-MEDIUM { color: #d97706; font-weight: bold; }
-.sev-HIGH { color: #dc2626; font-weight: bold; }
-.sev-CRITICAL { color: #991b1b; font-weight: bold; background: #fee2e2; padding: 2px 6px; border-radius: 4px; }
+.sev-Low, .sev-LOW { color: #16a34a; font-weight: bold; }
+.sev-Medium, .sev-MEDIUM { color: #d97706; font-weight: bold; }
+.sev-High, .sev-HIGH { color: #dc2626; font-weight: bold; }
+.sev-Critical, .sev-CRITICAL { color: #991b1b; font-weight: bold; background: #fee2e2; padding: 2px 6px; border-radius: 4px; }
 
 /* Tables */
 .table-responsive {

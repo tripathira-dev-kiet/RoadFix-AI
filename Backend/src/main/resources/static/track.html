@@ -330,7 +330,7 @@
 
     <script src="js/api.js"></script>
     <script>
-        async function fetchAndRenderComplaint(trackingId) {
+        async function fetchAndRenderComplaint(trackingId, silentNotFound = false) {
             const msg = document.getElementById('searchMsg');
             const resultBox = document.getElementById('resultContainer');
             msg.innerHTML = '<span style="color:var(--primary-light);">📡 Fetching complaint record...</span>';
@@ -338,7 +338,13 @@
             const issue = await RoadFix.getComplaintById(trackingId);
 
             if (!issue) {
-                msg.innerHTML = `<span style="color:#dc2626;">❌ Complaint with ID "${trackingId}" not found. Please check your tracking number or file a new report.</span>`;
+                if (silentNotFound) {
+                    msg.innerHTML = '';
+                    document.getElementById('trackingInput').value = '';
+                    localStorage.removeItem('lastComplaintId');
+                } else {
+                    msg.innerHTML = `<span style="color:#dc2626;">❌ Complaint with ID "${RoadFix.escapeHtml(trackingId)}" not found. Please check your tracking number or file a new report.</span>`;
+                }
                 resultBox.style.display = 'none';
                 return;
             }
@@ -351,7 +357,9 @@
             document.getElementById('cTracking').innerText = `Tracking ID: ${issue.id}`;
             document.getElementById('cCategory').innerText = issue.category;
             document.getElementById('cLocation').innerText = issue.location;
-            document.getElementById('cCoords').innerText = issue.location;
+            document.getElementById('cCoords').innerText = (issue.latitude != null && issue.longitude != null)
+                ? `${Number(issue.latitude).toFixed(5)}, ${Number(issue.longitude).toFixed(5)}`
+                : 'Address provided (GPS not attached)';
             document.getElementById('cDepartment').innerText = issue.department || 'Pending Assignment';
             document.getElementById('cDesc').innerText = issue.description;
             document.getElementById('cDate').innerText = `Reported: ${issue.date || 'Recently'}`;
@@ -381,11 +389,11 @@
             // Work Proof if resolved
             const proofBox = document.getElementById('proofBox');
             if (issue.status === 'RESOLVED') {
-                document.getElementById('proofOfficer').innerText = 'Field Operations Inspector';
+                document.getElementById('proofOfficer').innerText = issue.assignedOfficer || 'Field Operations Inspector';
                 document.getElementById('proofDept').innerText = issue.department || 'Roads & Infrastructure';
-                document.getElementById('proofMaterials').innerText = 'Standard bitumen compound, cold-mix asphalt, gravel base';
-                document.getElementById('proofTime').innerText = 'Verified & Closed';
-                document.getElementById('proofNotes').innerText = issue.repairNotes || 'Excavation completed, asphalt laid and leveled flush with road surface.';
+                document.getElementById('proofMaterials').innerText = issue.materialsUsed || 'Standard municipal repair materials';
+                document.getElementById('proofTime').innerText = issue.resolvedAt ? `Verified (${issue.resolvedAt})` : 'Verified & Closed';
+                document.getElementById('proofNotes').innerText = issue.repairNotes || 'Repair completed and verified by field operations.';
                 document.getElementById('proofPhoto').src = issue.repairPhotoUrl || 'https://images.unsplash.com/photo-1508873696983-2df570464753?auto=format&fit=crop&w=800&q=80';
                 document.getElementById('feedbackBtn').href = `feedback.html?id=${encodeURIComponent(issue.id)}`;
                 proofBox.style.display = 'block';
@@ -404,9 +412,17 @@
                 'VERIFIED': 1,
                 'ASSIGNED': 2,
                 'IN_PROGRESS': 3,
-                'RESOLVED': 4,
-                'REJECTED': 0
+                'RESOLVED': 4
             };
+
+            if (status === 'REJECTED') {
+                steps.forEach((stepName) => {
+                    const el = document.getElementById(`step-${stepName}`);
+                    if (el) el.className = 'timeline-step';
+                });
+                document.getElementById('searchMsg').innerHTML = '<span style="color:#b91c1c;">⚠️ This complaint has been marked as REJECTED by the Municipal Authority.</span>';
+                return;
+            }
 
             const currentIndex = statusOrder[status] !== undefined ? statusOrder[status] : 0;
 
@@ -426,7 +442,7 @@
             e.preventDefault();
             const id = document.getElementById('trackingInput').value.trim();
             if (id) {
-                fetchAndRenderComplaint(id);
+                fetchAndRenderComplaint(id, false);
             }
         }
 
@@ -438,10 +454,10 @@
 
             if (queryId) {
                 document.getElementById('trackingInput').value = queryId;
-                fetchAndRenderComplaint(queryId);
+                fetchAndRenderComplaint(queryId, false);
             } else if (storedId) {
                 document.getElementById('trackingInput').value = storedId;
-                fetchAndRenderComplaint(storedId);
+                fetchAndRenderComplaint(storedId, true);
             }
         });
     </script>

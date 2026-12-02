@@ -81,9 +81,56 @@
         }
         .btn-inspect:hover { background: #e2e8f0; }
 
+        .btn-delete {
+            background: #fee2e2;
+            color: #b91c1c;
+            border-color: #fca5a5 !important;
+        }
+        .btn-delete:hover { background: #fecaca; }
+
         .rating-stars {
             color: #f59e0b;
             font-weight: bold;
+        }
+
+        .field-error {
+            color: #dc2626;
+            font-size: 12px;
+            margin-top: 4px;
+            display: none;
+            font-weight: 500;
+        }
+
+        input.input-error, select.input-error {
+            border-color: #ef4444 !important;
+            background-color: #fef2f2 !important;
+        }
+
+        .cred-box {
+            background: #f0fdf4;
+            border: 1px solid #86efac;
+            border-radius: 10px;
+            padding: 16px;
+            margin-top: 10px;
+            display: none;
+        }
+
+        .cred-box h4 {
+            color: #15803d;
+            margin-bottom: 8px;
+            font-size: 15px;
+        }
+
+        .cred-row {
+            background: #ffffff;
+            border: 1px solid #bbf7d0;
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 13px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
         }
     </style>
 </head>
@@ -105,7 +152,8 @@
                 <h1 style="color:var(--primary); font-size:26px;">Municipal Operations Dashboard</h1>
                 <p style="color:var(--text-muted); font-size:14px;">Oversee civic complaint registry, AI hazard scoring, and department dispatches.</p>
             </div>
-            <div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button onclick="openAddStaffModal()" class="btn btn-primary btn-sm">👷 + Add Field Staff</button>
                 <button onclick="refreshData()" class="btn btn-secondary btn-sm">🔄 Refresh Data</button>
             </div>
         </div>
@@ -192,7 +240,7 @@
                     </thead>
                     <tbody id="complaintsTableBody">
                         <tr>
-                            <td colspan="7" style="text-align:center; padding:30px; color:var(--text-muted);">
+                            <td colspan="8" style="text-align:center; padding:30px; color:var(--text-muted);">
                                 📡 Loading complaints from database...
                             </td>
                         </tr>
@@ -227,49 +275,14 @@
             </div>
         </div>
 
-        <!-- MongoDB Live Database Connection Card -->
-        <div class="card-box" style="padding:24px; margin-top:30px; border-left: 4px solid #10b981;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
-                <div>
-                    <h2 style="font-size:18px; color:var(--primary); display:flex; align-items:center; gap:8px;">
-                        <span>🍃</span> MongoDB Database (<code style="background:#e0f2fe; color:#0369a1; padding:2px 8px; border-radius:4px; font-size:14px;">roadfix_db</code>)
-                    </h2>
-                    <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">
-                        Connected via Spring Data MongoDB using configuration from <b>.env</b> file. All registered users, citizen issues, repair proofs, and feedbacks are stored in document collections.
-                    </p>
-                </div>
-                <div style="display:flex; gap:10px; align-items:center;">
-                    <button type="button" class="btn btn-primary btn-sm" onclick="loadDbStatus()">
-                        🔄 Check Live MongoDB
-                    </button>
-                </div>
-            </div>
-
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:14px; margin-top:16px;">
-                <div style="background:#f8fafc; border:1px solid var(--border-color); border-radius:8px; padding:14px;">
-                    <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Database Engine</div>
-                    <div id="dbStatusEngine" style="font-size:14px; font-weight:700; color:#10b981; margin-top:4px;">🟢 MongoDB (Connected)</div>
-                </div>
-                <div style="background:#f8fafc; border:1px solid var(--border-color); border-radius:8px; padding:14px;">
-                    <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Database Name & Config</div>
-                    <div style="font-size:14px; font-weight:700; color:var(--primary); margin-top:4px;">roadfix_db (.env configured)</div>
-                </div>
-                <div style="background:#f8fafc; border:1px solid var(--border-color); border-radius:8px; padding:14px;">
-                    <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Active Mongo Collections</div>
-                    <div style="font-size:14px; font-weight:700; color:var(--primary); margin-top:4px;">users, issues, feedbacks, work_proofs</div>
-                </div>
-                <div style="background:#f8fafc; border:1px solid var(--border-color); border-radius:8px; padding:14px;">
-                    <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Environment File</div>
-                    <div style="font-size:14px; font-weight:700; color:var(--primary); margin-top:4px;">.env (MONGODB_URI)</div>
-                </div>
-            </div>
-        </div>
-
         <!-- Registered Users Database Card -->
         <div class="card-box" style="padding:24px; margin-top:30px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-                <h2 style="font-size:18px; color:var(--primary);">👥 Registered Municipal Users & Citizens Database</h2>
-                <span id="usersCount" style="font-size:13px; color:var(--text-muted); font-weight:600;">Loading...</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <h2 style="font-size:18px; color:var(--primary);">👥 Registered Municipal Users & Field Staff Database</h2>
+                    <span id="usersCount" style="font-size:13px; color:var(--text-muted); font-weight:600;">Loading...</span>
+                </div>
+                <button type="button" onclick="openAddStaffModal()" class="btn btn-primary btn-sm">👷 + Add Field Staff</button>
             </div>
             <div class="table-responsive">
                 <table>
@@ -281,11 +294,12 @@
                             <th>Phone</th>
                             <th>Portal Role</th>
                             <th>Assigned Department</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody id="usersTableBody">
                         <tr>
-                            <td colspan="6" style="text-align:center; padding:20px; color:var(--text-muted);">
+                            <td colspan="7" style="text-align:center; padding:20px; color:var(--text-muted);">
                                 Loading registered users from database...
                             </td>
                         </tr>
@@ -326,18 +340,81 @@
                 <p id="assignIssueTitle" style="font-weight:600; color:#334155; margin-bottom:14px;"></p>
 
                 <label for="assignDept">Assign Department *</label>
-                <select id="assignDept" required>
+                <select id="assignDept" onchange="populateOfficerOptions()" required>
                     <option value="Roads & Infrastructure">Roads & Infrastructure</option>
                     <option value="Sanitation & Waste">Sanitation & Waste</option>
                     <option value="Electrical & Lighting">Electrical & Lighting</option>
                     <option value="Water Supply & Drainage">Water Supply & Drainage</option>
                 </select>
 
-                <label for="assignOfficer">Field Supervising Officer</label>
-                <input type="text" id="assignOfficer" placeholder="e.g. Inspector Rajesh Kumar" value="Inspector Rajesh Kumar">
+                <label for="assignOfficerSelect">Select Field Staff Officer</label>
+                <select id="assignOfficerSelect" onchange="onOfficerSelectChange()">
+                    <option value="">-- Select Registered Field Staff --</option>
+                </select>
+
+                <label for="assignOfficer">Or Enter / Confirm Supervising Officer Name</label>
+                <input type="text" id="assignOfficer" placeholder="e.g. Field Operations Officer" required>
 
                 <button type="submit" class="btn btn-primary btn-block">Confirm Dispatch & Assignment</button>
             </form>
+        </div>
+    </div>
+
+    <!-- Modal: Add Field Staff -->
+    <div id="addStaffModal" class="modal-overlay">
+        <div class="modal-content" style="max-width:520px;">
+            <div class="modal-header">
+                <h3 style="color:var(--primary);">👷 Add New Field Staff Account</h3>
+                <button type="button" class="modal-close" onclick="closeModal('addStaffModal')">&times;</button>
+            </div>
+            <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
+                Only Admin can add Field Staff. Once added, share the email and password so the staff member can log in to the Field Operations Panel.
+            </p>
+            <div id="staffAlertBox" style="display:none; padding:10px 12px; border-radius:6px; font-size:13px; margin-bottom:12px;"></div>
+
+            <form id="addStaffForm" onsubmit="handleAddStaffSubmit(event)" novalidate>
+                <label for="staffFullName">Staff Full Name *</label>
+                <input type="text" id="staffFullName" placeholder="e.g. Suresh Verma" oninput="clearStaffError('staffFullName')" required>
+                <div id="err-staffFullName" class="field-error"></div>
+
+                <label for="staffEmail">Staff Email Address *</label>
+                <input type="email" id="staffEmail" placeholder="e.g. suresh.staff@roadfix.ai" oninput="clearStaffError('staffEmail')" required>
+                <div id="err-staffEmail" class="field-error"></div>
+
+                <label for="staffPhone">Mobile Number (10 Digits) *</label>
+                <input type="tel" id="staffPhone" maxlength="10" inputmode="numeric" placeholder="e.g. 9876543210" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10); clearStaffError('staffPhone')" required>
+                <div id="err-staffPhone" class="field-error"></div>
+
+                <label for="staffDepartment">Municipal Department *</label>
+                <select id="staffDepartment" required>
+                    <option value="Roads & Infrastructure">Roads & Infrastructure</option>
+                    <option value="Sanitation & Waste">Sanitation & Waste</option>
+                    <option value="Electrical & Lighting">Electrical & Lighting</option>
+                    <option value="Water Supply & Drainage">Water Supply & Drainage</option>
+                </select>
+
+                <label for="staffPassword">Login Password * <span style="font-weight:normal; color:#64748b; font-size:12px;">(min 6 chars)</span></label>
+                <div style="display:flex; gap:8px;">
+                    <input type="text" id="staffPassword" placeholder="Enter password or click Generate" minlength="6" oninput="clearStaffError('staffPassword')" required style="flex:1;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="generateStaffPassInput()" style="white-space:nowrap;">🎲 Generate</button>
+                </div>
+                <div id="err-staffPassword" class="field-error"></div>
+
+                <button type="submit" id="addStaffSubmitBtn" class="btn btn-primary btn-block">✅ Create Field Staff & Generate Login</button>
+            </form>
+
+            <div id="staffCredentialsBox" class="cred-box">
+                <h4>✅ Field Staff Added! Share Login Credentials:</h4>
+                <div class="cred-row"><span><b>Staff Name:</b></span><span id="credName">--</span></div>
+                <div class="cred-row"><span><b>Department:</b></span><span id="credDept">--</span></div>
+                <div class="cred-row"><span><b>Login Email:</b></span><span id="credEmail" style="font-weight:700; color:#0369a1;">--</span></div>
+                <div class="cred-row"><span><b>Password:</b></span><span id="credPassword" style="font-weight:700; color:#b91c1c;">--</span></div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="copyStaffCredentials()" style="flex:1;">📋 Copy Email & Password</button>
+                    <a id="credMailtoLink" href="#" class="btn btn-accent btn-sm" style="flex:1; text-align:center;">📧 Open Email App</a>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm btn-block" onclick="resetAddStaffForm()" style="margin-top:10px;">➕ Add Another Field Staff</button>
+            </div>
         </div>
     </div>
 
@@ -427,6 +504,8 @@
     <script src="js/api.js"></script>
     <script>
         let allComplaints = [];
+        let allUsers = [];
+        let lastCreatedCreds = null;
 
         document.addEventListener('DOMContentLoaded', () => {
             if (!RoadFix.requireAuth('ADMIN', '🛡️ Admin Authentication Required: Please log in with municipal administrator credentials.')) return;
@@ -434,25 +513,8 @@
         });
 
         async function refreshData() {
-            await Promise.all([loadStats(), loadComplaints(), loadFeedbacks(), loadUsers(), loadDbStatus()]);
+            await Promise.all([loadStats(), loadComplaints(), loadFeedbacks(), loadUsers()]);
             await renderSlidesAdmin();
-        }
-
-        async function loadDbStatus() {
-            try {
-                const res = await fetch(`${API_BASE}/database/status`);
-                if (res.ok) {
-                    const data = await res.json();
-                    const el = document.getElementById('dbStatusEngine');
-                    if (el) {
-                        if (data.mongoConnected) {
-                            el.innerHTML = '<span style="color:#10b981;">🟢 MongoDB (roadfix_db Connected)</span>';
-                        } else {
-                            el.innerHTML = `<span style="color:#ef4444;">🔴 MongoDB Not Connected</span><br><small style="color:#b91c1c; font-size:11px; font-weight:normal;">⚠️ ${data.error || 'Check .env configuration'}</small>`;
-                        }
-                    }
-                }
-            } catch (e) {}
         }
 
         async function loadStats() {
@@ -460,10 +522,10 @@
                 const s = await RoadFix.getStats();
                 document.getElementById('statTotal').innerText = s.totalIssues || 0;
                 document.getElementById('statSubmitted').innerText = s.submitted || 0;
-                document.getElementById('statAssigned').innerText = (s.inProgress || 0);
-                document.getElementById('statInProgress').innerText = (s.inProgress || 0);
+                document.getElementById('statAssigned').innerText = s.assigned || 0;
+                document.getElementById('statInProgress').innerText = s.inProgress || 0;
                 document.getElementById('statResolved').innerText = s.resolved || 0;
-                document.getElementById('statAvgRating').innerText = s.totalIssues > 0 ? `★ ${s.averageRating || '5.0'}` : '★ 5.0';
+                document.getElementById('statAvgRating').innerText = s.totalFeedbacks > 0 ? `★ ${s.averageRating}` : '★ --';
             } catch (e) {
                 console.error(e);
             }
@@ -475,7 +537,7 @@
                 renderTable(allComplaints);
             } catch (e) {
                 document.getElementById('complaintsTableBody').innerHTML = `
-                    <tr><td colspan="7" style="color:red; text-align:center;">Failed to load complaints.</td></tr>
+                    <tr><td colspan="8" style="color:red; text-align:center;">Failed to load complaints.</td></tr>
                 `;
             }
         }
@@ -488,16 +550,20 @@
                     tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted);">No citizen feedback records received yet.</td></tr>`;
                     return;
                 }
-                tbody.innerHTML = feedbacks.map(f => `
+                const esc = RoadFix.escapeHtml;
+                tbody.innerHTML = feedbacks.map(f => {
+                    const r = Math.max(1, Math.min(5, Number(f.rating || 5)));
+                    return `
                     <tr>
-                        <td><b>${f.complaintId || 'General'}</b></td>
-                        <td>${f.citizenName || 'Citizen'}</td>
-                        <td><span class="rating-stars">${'★'.repeat(f.rating || 5)}${'☆'.repeat(5 - (f.rating || 5))}</span></td>
-                        <td><span class="badge badge-VERIFIED">${f.resolutionSpeed || 'Fast'}</span></td>
-                        <td>"${f.comments || 'Satisfied with resolution.'}"</td>
-                        <td style="font-size:12px; color:#64748b;">${f.date || 'Recent'}</td>
+                        <td><b>${esc(f.complaintId || 'General')}</b></td>
+                        <td>${esc(f.citizenName || 'Citizen')}</td>
+                        <td><span class="rating-stars">${'★'.repeat(r)}${'☆'.repeat(5 - r)}</span></td>
+                        <td><span class="badge badge-VERIFIED">${esc(f.resolutionSpeed || 'Fast')}</span></td>
+                        <td>"${esc(f.comments || 'Satisfied with resolution.')}"</td>
+                        <td style="font-size:12px; color:#64748b;">${esc(f.date || 'Recent')}</td>
                     </tr>
-                `).join('');
+                `;
+                }).join('');
             } catch (e) {
                 console.error(e);
             }
@@ -506,26 +572,44 @@
         async function loadUsers() {
             try {
                 const users = await RoadFix.getUsers();
+                allUsers = users || [];
                 const tbody = document.getElementById('usersTableBody');
                 if (document.getElementById('usersCount')) {
-                    document.getElementById('usersCount').innerText = `${users.length} registered user${users.length === 1 ? '' : 's'}`;
+                    const staffCount = allUsers.filter(u => u.role === 'STAFF' || u.role === 'DEPARTMENT_OFFICER').length;
+                    document.getElementById('usersCount').innerText = `${allUsers.length} registered user${allUsers.length === 1 ? '' : 's'} (${staffCount} Field Staff)`;
                 }
-                if (!users || users.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted);">No users registered yet.</td></tr>`;
+                if (!allUsers || allUsers.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--text-muted);">No users registered yet.</td></tr>`;
                     return;
                 }
-                tbody.innerHTML = users.map(u => `
+                const esc = RoadFix.escapeHtml;
+                tbody.innerHTML = allUsers.map(u => `
                     <tr>
-                        <td><b>${u.id || '--'}</b></td>
-                        <td>${u.fullName || 'User'}</td>
-                        <td>${u.email}</td>
-                        <td>${u.phone || '--'}</td>
-                        <td><span class="badge badge-${u.role === 'ADMIN' ? 'RESOLVED' : (u.role === 'STAFF' ? 'ASSIGNED' : 'SUBMITTED')}">${u.role}</span></td>
-                        <td>${u.departmentName || '<span style="color:#94a3b8;">None (Citizen)</span>'}</td>
+                        <td><b>${esc(u.id || '--')}</b></td>
+                        <td>${esc(u.fullName || 'User')}</td>
+                        <td>${esc(u.email)}</td>
+                        <td>${esc(u.phone || '--')}</td>
+                        <td><span class="badge badge-${u.role === 'ADMIN' ? 'RESOLVED' : (u.role === 'STAFF' ? 'ASSIGNED' : 'SUBMITTED')}">${esc(u.role)}</span></td>
+                        <td>${u.departmentName ? esc(u.departmentName) : '<span style="color:#94a3b8;">None (Citizen)</span>'}</td>
+                        <td>
+                            ${u.role === 'ADMIN'
+                                ? '<span style="font-size:12px; color:#64748b;">Protected</span>'
+                                : `<button type="button" class="btn-delete" style="padding:4px 8px; font-size:12px; border-radius:4px; cursor:pointer; border:1px solid #fca5a5;" onclick="deleteUserConfirm('${esc(u.id)}', '${esc(u.fullName || u.email)}')">🗑️ Remove</button>`}
+                        </td>
                     </tr>
                 `).join('');
             } catch (e) {
                 console.error(e);
+            }
+        }
+
+        async function deleteUserConfirm(userId, label) {
+            if (!confirm(`Remove user "${label}" (${userId}) from MongoDB?`)) return;
+            try {
+                await RoadFix.deleteUser(userId);
+                await loadUsers();
+            } catch (err) {
+                alert('❌ Failed to remove user: ' + err.message);
             }
         }
 
@@ -558,42 +642,45 @@
                 return;
             }
 
+            const esc = RoadFix.escapeHtml;
+            const fallbackPhoto = 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=100&auto=format&fit=crop';
             tbody.innerHTML = complaints.map(c => `
                 <tr>
                     <td>
                         <a href="track.html?id=${encodeURIComponent(c.id)}" style="font-weight:700; color:var(--primary-light); text-decoration:none;">
-                            ${c.id}
+                            ${esc(c.id)}
                         </a>
                     </td>
                     <td style="text-align:center;">
-                        <img src="${c.photoUrl || 'images/default-issue.jpg'}" onerror="this.src='https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=100&auto=format&fit=crop'" style="width:48px; height:48px; border-radius:6px; object-fit:cover; border:1px solid #cbd5e1; cursor:pointer;" onclick="inspectComplaint('${c.id}')" title="Click to inspect photo and AI analysis">
+                        <img src="${esc(c.photoUrl || fallbackPhoto)}" onerror="this.src='${fallbackPhoto}'" style="width:48px; height:48px; border-radius:6px; object-fit:cover; border:1px solid #cbd5e1; cursor:pointer;" onclick="inspectComplaint('${esc(c.id)}')" title="Click to inspect photo and AI analysis">
                     </td>
                     <td>
-                        <b>${c.title}</b>
-                        <div style="font-size:12px; color:var(--text-muted);">${c.category}</div>
+                        <b>${esc(c.title)}</b>
+                        <div style="font-size:12px; color:var(--text-muted);">${esc(c.category)}</div>
                     </td>
                     <td>
-                        <div style="max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${c.location}">
-                            ${c.location}
+                        <div style="max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(c.location)}">
+                            ${esc(c.location)}
                         </div>
-                        <div style="font-size:11px; color:#64748b;">${c.date || 'Recent'}</div>
+                        <div style="font-size:11px; color:#64748b;">${esc(c.date || 'Recent')}</div>
                     </td>
                     <td>
-                        <span class="sev-${c.severity || 'Medium'}">${c.severity || 'Medium'}</span>
+                        <span class="sev-${esc(c.severity || 'Medium')}">${esc(c.severity || 'Medium')}</span>
                     </td>
                     <td>
-                        <span class="badge badge-${c.status}">${(c.status || 'SUBMITTED').replace('_', ' ')}</span>
+                        <span class="badge badge-${esc(c.status)}">${esc((c.status || 'SUBMITTED').replace('_', ' '))}</span>
                     </td>
                     <td>
                         <span style="font-weight:500; font-size:13px; color:#334155;">
-                            ${c.department || '<span style="color:#94a3b8;">Unassigned</span>'}
+                            ${c.department ? esc(c.department) : '<span style="color:#94a3b8;">Unassigned</span>'}
                         </span>
                     </td>
                     <td>
                         <div class="action-btn-group">
-                            <button class="btn-dispatch" onclick="openAssignModal('${c.id}', '${escapeHtml(c.title)}', '${c.department || ''}')" title="Assign Department">Dispatch</button>
-                            <button class="btn-status" onclick="openStatusModal('${c.id}', '${escapeHtml(c.title)}', '${c.status}')" title="Update Status">Status</button>
-                            <button class="btn-inspect" onclick="inspectComplaint('${c.id}')" title="Inspect Details">Inspect</button>
+                            <button class="btn-dispatch" onclick="openAssignModal('${esc(c.id)}')" title="Assign Department">Dispatch</button>
+                            <button class="btn-status" onclick="openStatusModal('${esc(c.id)}')" title="Update Status">Status</button>
+                            <button class="btn-inspect" onclick="inspectComplaint('${esc(c.id)}')" title="Inspect Details">Inspect</button>
+                            <button class="btn-delete" onclick="deleteComplaintConfirm('${esc(c.id)}')" title="Delete Complaint">🗑️</button>
                         </div>
                     </td>
                 </tr>
@@ -601,17 +688,208 @@
         }
 
         // Modal Helpers
-        function openAssignModal(id, title, currentDept) {
+        function openAssignModal(id) {
+            const c = allComplaints.find(item => item.id === id);
             document.getElementById('assignIssueId').value = id;
-            document.getElementById('assignIssueTitle').innerText = `Complaint: "${title}" (${id})`;
-            if (currentDept) document.getElementById('assignDept').value = currentDept;
+            document.getElementById('assignIssueTitle').innerText = `Complaint: "${c ? c.title : ''}" (${id})`;
+            const deptSelect = document.getElementById('assignDept');
+            if (c && c.department && Array.from(deptSelect.options).some(o => o.value === c.department)) {
+                deptSelect.value = c.department;
+            } else {
+                deptSelect.selectedIndex = 0;
+            }
+            populateOfficerOptions(c && c.assignedOfficer ? c.assignedOfficer : '');
             document.getElementById('assignModal').style.display = 'flex';
         }
 
-        function openStatusModal(id, title, currentStatus) {
+        function populateOfficerOptions(preferredOfficer = '') {
+            const dept = document.getElementById('assignDept').value;
+            const select = document.getElementById('assignOfficerSelect');
+            const officerInput = document.getElementById('assignOfficer');
+            const staffList = allUsers.filter(u => u.role === 'STAFF' || u.role === 'DEPARTMENT_OFFICER');
+            const deptStaff = staffList.filter(u => u.departmentName === dept);
+            const otherStaff = staffList.filter(u => u.departmentName !== dept);
+
+            const esc = RoadFix.escapeHtml;
+            let opts = '<option value="">-- Select Registered Field Staff --</option>';
+            deptStaff.forEach(s => {
+                opts += `<option value="${esc(s.fullName)}">${esc(s.fullName)} (${esc(s.departmentName)})</option>`;
+            });
+            otherStaff.forEach(s => {
+                opts += `<option value="${esc(s.fullName)}">${esc(s.fullName)} (${esc(s.departmentName || 'Staff')})</option>`;
+            });
+            select.innerHTML = opts;
+
+            if (preferredOfficer) {
+                officerInput.value = preferredOfficer;
+                if (Array.from(select.options).some(o => o.value === preferredOfficer)) {
+                    select.value = preferredOfficer;
+                }
+            } else if (deptStaff.length > 0) {
+                select.value = deptStaff[0].fullName;
+                officerInput.value = deptStaff[0].fullName;
+            } else if (staffList.length > 0) {
+                select.value = staffList[0].fullName;
+                officerInput.value = staffList[0].fullName;
+            } else {
+                officerInput.value = 'Field Operations Officer';
+            }
+        }
+
+        function onOfficerSelectChange() {
+            const val = document.getElementById('assignOfficerSelect').value;
+            if (val) {
+                document.getElementById('assignOfficer').value = val;
+            }
+        }
+
+        function openAddStaffModal() {
+            resetAddStaffForm();
+            generateStaffPassInput();
+            document.getElementById('addStaffModal').style.display = 'flex';
+        }
+
+        function resetAddStaffForm() {
+            document.getElementById('addStaffForm').reset();
+            document.getElementById('addStaffForm').style.display = 'block';
+            document.getElementById('staffCredentialsBox').style.display = 'none';
+            document.getElementById('staffAlertBox').style.display = 'none';
+            ['staffFullName', 'staffEmail', 'staffPhone', 'staffPassword'].forEach(clearStaffError);
+            const btn = document.getElementById('addStaffSubmitBtn');
+            btn.disabled = false;
+            btn.innerText = '✅ Create Field Staff & Generate Login';
+            generateStaffPassInput();
+        }
+
+        function generateStaffPassInput() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+            let pw = 'RF';
+            for (let i = 0; i < 6; i++) {
+                pw += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            document.getElementById('staffPassword').value = pw;
+            clearStaffError('staffPassword');
+        }
+
+        function setStaffError(id, msg) {
+            const el = document.getElementById(id);
+            const err = document.getElementById(`err-${id}`);
+            if (el) el.classList.add('input-error');
+            if (err) {
+                err.innerText = msg;
+                err.style.display = 'block';
+            }
+        }
+
+        function clearStaffError(id) {
+            const el = document.getElementById(id);
+            const err = document.getElementById(`err-${id}`);
+            if (el) el.classList.remove('input-error');
+            if (err) err.style.display = 'none';
+        }
+
+        async function handleAddStaffSubmit(e) {
+            e.preventDefault();
+            const fullName = document.getElementById('staffFullName').value.trim();
+            const email = document.getElementById('staffEmail').value.trim();
+            const phone = document.getElementById('staffPhone').value.trim();
+            const departmentName = document.getElementById('staffDepartment').value;
+            const password = document.getElementById('staffPassword').value.trim();
+            const alertBox = document.getElementById('staffAlertBox');
+            const btn = document.getElementById('addStaffSubmitBtn');
+
+            ['staffFullName', 'staffEmail', 'staffPhone', 'staffPassword'].forEach(clearStaffError);
+            alertBox.style.display = 'none';
+
+            let valid = true;
+            if (!RoadFix.validateName(fullName)) {
+                setStaffError('staffFullName', 'Enter valid staff name (min 2 letters).');
+                valid = false;
+            }
+            if (!RoadFix.validateEmail(email)) {
+                setStaffError('staffEmail', "Enter a valid email with '@' (e.g. staff@roadfix.ai).");
+                valid = false;
+            }
+            if (!RoadFix.validatePhone(phone)) {
+                setStaffError('staffPhone', 'Mobile number must be exactly 10 digits.');
+                valid = false;
+            }
+            if (!RoadFix.validatePassword(password, 6)) {
+                setStaffError('staffPassword', 'Password must be at least 6 characters.');
+                valid = false;
+            }
+
+            if (!valid) {
+                alertBox.style.display = 'block';
+                alertBox.style.background = '#fee2e2';
+                alertBox.style.color = '#b91c1c';
+                alertBox.style.border = '1px solid #fca5a5';
+                alertBox.innerText = 'Please fix the highlighted errors.';
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerText = '⏳ Saving Staff Account...';
+
+            const res = await RoadFix.addStaff({ fullName, email, phone, departmentName, password });
+            if (!res || !res.success) {
+                alertBox.style.display = 'block';
+                alertBox.style.background = '#fee2e2';
+                alertBox.style.color = '#b91c1c';
+                alertBox.style.border = '1px solid #fca5a5';
+                alertBox.innerText = (res && res.message) ? res.message : 'Failed to create Field Staff.';
+                btn.disabled = false;
+                btn.innerText = '✅ Create Field Staff & Generate Login';
+                return;
+            }
+
+            const creds = res.credentials || { fullName, departmentName, email, password };
+            lastCreatedCreds = creds;
+
+            document.getElementById('credName').innerText = creds.fullName;
+            document.getElementById('credDept').innerText = creds.departmentName;
+            document.getElementById('credEmail').innerText = creds.email;
+            document.getElementById('credPassword').innerText = creds.password;
+
+            const portalLoginUrl = `${window.location.origin}/login.html`;
+            const mailSubject = encodeURIComponent('RoadFix AI - Field Staff Portal Login Credentials');
+            const mailBody = encodeURIComponent(
+                `Hello ${creds.fullName},\n\n` +
+                `You have been added as a Field Staff Officer (${creds.departmentName}) on RoadFix AI.\n\n` +
+                `Portal Login URL: ${portalLoginUrl}\n` +
+                `Role: Field Staff / Operations Officer\n` +
+                `Email: ${creds.email}\n` +
+                `Password: ${creds.password}\n\n` +
+                `Please sign in using these credentials.`
+            );
+            document.getElementById('credMailtoLink').href = `mailto:${encodeURIComponent(creds.email)}?subject=${mailSubject}&body=${mailBody}`;
+
+            document.getElementById('addStaffForm').style.display = 'none';
+            document.getElementById('staffCredentialsBox').style.display = 'block';
+            await loadUsers();
+        }
+
+        function copyStaffCredentials() {
+            if (!lastCreatedCreds) return;
+            const text = `RoadFix AI Field Staff Login\nRole: STAFF (${lastCreatedCreds.departmentName})\nEmail: ${lastCreatedCreds.email}\nPassword: ${lastCreatedCreds.password}`;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(() => {
+                    alert('✅ Login Email & Password copied to clipboard!');
+                }).catch(() => {
+                    prompt('Copy credentials:', text);
+                });
+            } else {
+                prompt('Copy credentials:', text);
+            }
+        }
+
+        function openStatusModal(id) {
+            const c = allComplaints.find(item => item.id === id);
             document.getElementById('statusIssueId').value = id;
-            document.getElementById('statusIssueTitle').innerText = `Complaint: "${title}" (${id})`;
-            document.getElementById('newStatus').value = currentStatus;
+            document.getElementById('statusIssueTitle').innerText = `Complaint: "${c ? c.title : ''}" (${id})`;
+            if (c && c.status) {
+                document.getElementById('newStatus').value = c.status;
+            }
             document.getElementById('statusModal').style.display = 'flex';
         }
 
@@ -621,41 +899,45 @@
 
             const feedbacks = await RoadFix.getFeedbacks();
             const fb = feedbacks.find(f => f.complaintId && f.complaintId.toUpperCase() === id.toUpperCase());
+            const esc = RoadFix.escapeHtml;
+            const fallbackPhoto = 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=500&auto=format&fit=crop';
 
             document.getElementById('modalDetailTitle').innerText = `${issue.id} - Inspection & AI Analysis`;
             document.getElementById('modalDetailBody').innerHTML = `
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-bottom:18px;">
                     <div>
                         <div style="font-size:13px; font-weight:700; color:#334155; margin-bottom:6px;">📸 Citizen Uploaded Image:</div>
-                        <img src="${issue.photoUrl || 'images/default-issue.jpg'}" onerror="this.src='https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=500&auto=format&fit=crop'" style="width:100%; height:180px; border-radius:8px; object-fit:cover; border:1px solid #cbd5e1;">
+                        <img src="${esc(issue.photoUrl || fallbackPhoto)}" onerror="this.src='${fallbackPhoto}'" style="width:100%; height:180px; border-radius:8px; object-fit:cover; border:1px solid #cbd5e1;">
                     </div>
                     <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px;">
                         <div style="font-size:13px; font-weight:700; color:#1e293b; margin-bottom:6px;">🤖 AI Vision Assessment:</div>
-                        <div style="font-size:13px; margin-bottom:4px;"><b>Detected:</b> ${issue.aiDetected || issue.category}</div>
-                        <div style="font-size:13px; margin-bottom:6px;"><b>Confidence:</b> <span style="color:#059669; font-weight:700;">${issue.aiConfidence || '95%'}</span></div>
+                        <div style="font-size:13px; margin-bottom:4px;"><b>Detected:</b> ${esc(issue.aiDetected || issue.category)}</div>
+                        <div style="font-size:13px; margin-bottom:6px;"><b>Confidence:</b> <span style="color:#059669; font-weight:700;">${esc(issue.aiConfidence || '95%')}</span></div>
                         <div style="font-size:12px; color:#475569; background:#fff; padding:8px; border-radius:6px; border:1px solid #e2e8f0; line-height:1.4;">
-                            ${issue.aiHazard || 'Hazard analysis completed. Priority flagged for municipal dispatch.'}
+                            ${esc(issue.aiHazard || 'Hazard analysis completed. Priority flagged for municipal dispatch.')}
                         </div>
                     </div>
                 </div>
 
                 <div style="line-height:1.7; font-size:14px;">
-                    <p><b>Issue Title:</b> ${issue.title}</p>
-                    <p><b>Description:</b> ${issue.description || 'No description provided'}</p>
-                    <p><b>Location:</b> ${issue.location}</p>
-                    <p><b>Severity Score:</b> <span class="sev-${issue.severity}">${issue.severity}</span></p>
-                    <p><b>Status:</b> <span class="badge badge-${issue.status}">${issue.status}</span></p>
-                    <p><b>Department:</b> ${issue.department || 'Unassigned'}</p>
+                    <p><b>Issue Title:</b> ${esc(issue.title)}</p>
+                    <p><b>Description:</b> ${esc(issue.description || 'No description provided')}</p>
+                    <p><b>Location:</b> ${esc(issue.location)}</p>
+                    <p><b>Citizen Email:</b> ${esc(issue.citizenEmail || 'Not provided')}</p>
+                    <p><b>Severity Score:</b> <span class="sev-${esc(issue.severity)}">${esc(issue.severity)}</span></p>
+                    <p><b>Status:</b> <span class="badge badge-${esc(issue.status)}">${esc(issue.status)}</span></p>
+                    <p><b>Department:</b> ${esc(issue.department || 'Unassigned')}</p>
+                    <p><b>Assigned Officer:</b> ${esc(issue.assignedOfficer || 'Not assigned yet')}</p>
                 </div>
 
                 ${issue.repairNotes || issue.repairPhotoUrl ? `
                     <div style="background:#f0fdf4; border:1px solid #bbf7d0; padding:14px; border-radius:8px; margin-top:16px;">
                         <b style="color:#15803d; font-size:14px;">👷 Field Staff Repair Resolution Proof:</b>
-                        <p style="font-size:13px; margin:6px 0 10px 0; color:#166534;">${issue.repairNotes || 'Repairs completed by assigned field crew.'}</p>
+                        <p style="font-size:13px; margin:6px 0 10px 0; color:#166534;">${esc(issue.repairNotes || 'Repairs completed by assigned field crew.')}</p>
                         ${issue.repairPhotoUrl ? `
                             <div>
                                 <div style="font-size:12px; font-weight:600; color:#166534; margin-bottom:4px;">Post-Repair Photo Proof:</div>
-                                <img src="${issue.repairPhotoUrl}" style="max-width:100%; max-height:200px; border-radius:6px; border:1px solid #86efac; object-fit:cover;">
+                                <img src="${esc(issue.repairPhotoUrl)}" style="max-width:100%; max-height:200px; border-radius:6px; border:1px solid #86efac; object-fit:cover;">
                             </div>
                         ` : ''}
                     </div>
@@ -665,11 +947,11 @@
                     <div style="background:#fefce8; border:1px solid #fef08a; padding:14px; border-radius:8px; margin-top:16px;">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <b style="color:#854d0e; font-size:14px;">⭐ Citizen Review & Satisfaction Feedback:</b>
-                            <span style="color:#eab308; font-size:18px;">${'★'.repeat(fb.rating || 5)}</span>
+                            <span style="color:#eab308; font-size:18px;">${'★'.repeat(Math.max(1, Math.min(5, Number(fb.rating || 5))))}</span>
                         </div>
-                        <p style="font-size:13px; color:#713f12; margin:6px 0; font-style:italic;">"${fb.comments || fb.comment || 'Good repair.'}"</p>
+                        <p style="font-size:13px; color:#713f12; margin:6px 0; font-style:italic;">"${esc(fb.comments || fb.comment || 'Good repair.')}"</p>
                         <div style="font-size:12px; color:#a16207;">
-                            Citizen: <b>${fb.citizenName || 'Citizen'}</b> (${fb.citizenEmail || '--'}) | Speed: <b>${fb.resolutionSpeed || 'Rapid'}</b>
+                            Citizen: <b>${esc(fb.citizenName || 'Citizen')}</b> (${esc(fb.citizenEmail || '--')}) | Speed: <b>${esc(fb.resolutionSpeed || 'Rapid')}</b>
                         </div>
                     </div>
                 ` : ''}
@@ -685,10 +967,15 @@
             e.preventDefault();
             const id = document.getElementById('assignIssueId').value;
             const department = document.getElementById('assignDept').value;
+            const assignedOfficer = document.getElementById('assignOfficer').value.trim() || 'Field Operations Officer';
 
-            await RoadFix.updateComplaint(id, { department, status: 'ASSIGNED' });
-            closeModal('assignModal');
-            refreshData();
+            try {
+                await RoadFix.updateComplaint(id, { department, assignedOfficer, status: 'ASSIGNED' });
+                closeModal('assignModal');
+                refreshData();
+            } catch (err) {
+                alert('❌ Failed to dispatch: ' + err.message);
+            }
         }
 
         async function handleStatusSubmit(e) {
@@ -696,9 +983,25 @@
             const id = document.getElementById('statusIssueId').value;
             const status = document.getElementById('newStatus').value;
 
-            await RoadFix.updateComplaint(id, { status });
-            closeModal('statusModal');
-            refreshData();
+            try {
+                await RoadFix.updateComplaint(id, { status });
+                closeModal('statusModal');
+                refreshData();
+            } catch (err) {
+                alert('❌ Failed to update status: ' + err.message);
+            }
+        }
+
+        async function deleteComplaintConfirm(id) {
+            if (!confirm(`Are you sure you want to permanently delete complaint ${id} from MongoDB?`)) {
+                return;
+            }
+            try {
+                await RoadFix.deleteComplaint(id);
+                refreshData();
+            } catch (err) {
+                alert('❌ Failed to delete complaint: ' + err.message);
+            }
         }
 
         function escapeHtml(text) {

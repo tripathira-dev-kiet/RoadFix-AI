@@ -8,16 +8,22 @@ public class Complaint {
     private String title;
     private String category;
     private String location;
+    private Double latitude;
+    private Double longitude;
     private String severity;
     private String description;
     private String status;
     private String department;
+    private String assignedOfficer;
+    private String citizenEmail;
     private String photoUrl;
     private String aiDetected;
     private String aiConfidence;
     private String aiHazard;
     private String repairPhotoUrl;
     private String repairNotes;
+    private String materialsUsed;
+    private String resolvedAt;
     private String date;
 
     public Complaint() {}
@@ -50,6 +56,12 @@ public class Complaint {
     public String getLocation() { return location; }
     public void setLocation(String location) { this.location = location; }
 
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
+
     public String getSeverity() { return severity; }
     public void setSeverity(String severity) { this.severity = severity; }
 
@@ -61,6 +73,12 @@ public class Complaint {
 
     public String getDepartment() { return department; }
     public void setDepartment(String department) { this.department = department; }
+
+    public String getAssignedOfficer() { return assignedOfficer; }
+    public void setAssignedOfficer(String assignedOfficer) { this.assignedOfficer = assignedOfficer; }
+
+    public String getCitizenEmail() { return citizenEmail; }
+    public void setCitizenEmail(String citizenEmail) { this.citizenEmail = citizenEmail; }
 
     public String getPhotoUrl() { return photoUrl; }
     public void setPhotoUrl(String photoUrl) { this.photoUrl = photoUrl; }
@@ -79,6 +97,12 @@ public class Complaint {
 
     public String getRepairNotes() { return repairNotes; }
     public void setRepairNotes(String repairNotes) { this.repairNotes = repairNotes; }
+
+    public String getMaterialsUsed() { return materialsUsed; }
+    public void setMaterialsUsed(String materialsUsed) { this.materialsUsed = materialsUsed; }
+
+    public String getResolvedAt() { return resolvedAt; }
+    public void setResolvedAt(String resolvedAt) { this.resolvedAt = resolvedAt; }
 
     public String getDate() { return date; }
     public void setDate(String date) { this.date = date; }

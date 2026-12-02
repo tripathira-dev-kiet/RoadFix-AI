@@ -50,6 +50,40 @@
             color: #15803d;
             border: 1px solid #86efac;
         }
+
+        .field-error {
+            color: #dc2626;
+            font-size: 12px;
+            margin-top: 4px;
+            display: none;
+            font-weight: 500;
+        }
+
+        input.input-error, select.input-error {
+            border-color: #ef4444 !important;
+            background-color: #fef2f2 !important;
+        }
+
+        .password-wrap {
+            position: relative;
+        }
+
+        .password-wrap input {
+            padding-right: 44px;
+        }
+
+        .toggle-pw {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            color: #64748b;
+            padding: 4px;
+        }
     </style>
 </head>
 <body>
@@ -69,25 +103,31 @@
 
             <div id="alertBox" class="alert-box"></div>
 
-            <form onsubmit="handleLogin(event)">
-                <label for="role">Login As (Role)</label>
-                <select id="role" required>
+            <form id="loginForm" onsubmit="handleLogin(event)" autocomplete="off" novalidate>
+                <label for="role">Login As (Role) *</label>
+                <select id="role" onchange="clearFieldError('role')" required>
                     <option value="CITIZEN">Citizen / Public User</option>
                     <option value="ADMIN">Municipal Administrator</option>
                     <option value="STAFF">Field Staff / Operations Officer</option>
                 </select>
+                <div id="err-role" class="field-error"></div>
 
-                <label for="email">Registered Email</label>
-                <input type="email" id="email" placeholder="e.g. citizen@roadfix.ai" required>
+                <label for="email">Registered Email *</label>
+                <input type="email" id="email" name="rf_login_user_email" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" onmousedown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" placeholder="e.g. name@example.com" oninput="clearFieldError('email')" required>
+                <div id="err-email" class="field-error"></div>
 
-                <label for="password">Password</label>
-                <input type="password" id="password" placeholder="Enter your password" required>
+                <label for="password">Password *</label>
+                <div class="password-wrap">
+                    <input type="password" id="password" name="rf_login_user_secret" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" onmousedown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" placeholder="Enter your password" oninput="clearFieldError('password')" required>
+                    <button type="button" class="toggle-pw" onclick="togglePassword('password', this)" aria-label="Show or hide password">👁️</button>
+                </div>
+                <div id="err-password" class="field-error"></div>
 
                 <button type="submit" id="loginBtn" class="btn btn-primary btn-block">Login to Portal</button>
             </form>
 
             <p style="text-align:center; margin-top:20px; font-size:14px; color:var(--text-muted);">
-                Don't have an account? <a href="register.html" style="color:var(--primary-light); font-weight:600; text-decoration:none;">Create Account</a>
+                New Citizen? <a href="register.html" style="color:var(--primary-light); font-weight:600; text-decoration:none;">Create Citizen Account</a>
             </p>
         </div>
     </div>
@@ -100,7 +140,22 @@
 
     <script src="js/api.js"></script>
     <script>
+        function clearAutofillFields() {
+            const emailEl = document.getElementById('email');
+            const passEl = document.getElementById('password');
+            if (emailEl && document.activeElement !== emailEl && emailEl.hasAttribute('readonly')) {
+                emailEl.value = '';
+            }
+            if (passEl && document.activeElement !== passEl && passEl.hasAttribute('readonly')) {
+                passEl.value = '';
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
+            clearAutofillFields();
+            setTimeout(clearAutofillFields, 80);
+            setTimeout(clearAutofillFields, 250);
+
             const authMsg = sessionStorage.getItem('auth_msg');
             if (authMsg) {
                 const alertBox = document.getElementById('alertBox');
@@ -111,6 +166,63 @@
             }
         });
 
+        window.addEventListener('pageshow', clearAutofillFields);
+
+        function togglePassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            btn.innerText = isHidden ? '🙈' : '👁️';
+        }
+
+        function setFieldError(id, msg) {
+            const input = document.getElementById(id);
+            const err = document.getElementById(`err-${id}`);
+            if (input) input.classList.add('input-error');
+            if (err) {
+                err.innerText = msg;
+                err.style.display = 'block';
+            }
+        }
+
+        function clearFieldError(id) {
+            const input = document.getElementById(id);
+            const err = document.getElementById(`err-${id}`);
+            if (input) input.classList.remove('input-error');
+            if (err) err.style.display = 'none';
+        }
+
+        function validateLoginForm(email, password, role) {
+            let valid = true;
+            ['role', 'email', 'password'].forEach(clearFieldError);
+
+            if (!role) {
+                setFieldError('role', 'Please select your portal role.');
+                valid = false;
+            }
+            if (!email) {
+                setFieldError('email', 'Email address is required.');
+                valid = false;
+            } else if (!email.includes('@')) {
+                setFieldError('email', "Email must contain '@' (e.g. user@gmail.com).");
+                valid = false;
+            } else if (!RoadFix.validateEmail(email)) {
+                setFieldError('email', 'Please enter a valid email address (e.g. user@domain.com).');
+                valid = false;
+            }
+
+            if (!password) {
+                setFieldError('password', 'Password is required.');
+                valid = false;
+            } else if (password.length < 4) {
+                setFieldError('password', 'Password must be at least 4 characters.');
+                valid = false;
+            }
+
+            return valid;
+        }
+
         async function handleLogin(e) {
             e.preventDefault();
             const btn = document.getElementById('loginBtn');
@@ -119,9 +231,17 @@
             const password = document.getElementById('password').value.trim();
             const role = document.getElementById('role').value;
 
+            alertBox.style.display = 'none';
+
+            if (!validateLoginForm(email, password, role)) {
+                alertBox.className = 'alert-box alert-error';
+                alertBox.innerText = 'Please fix the highlighted validation errors before logging in.';
+                alertBox.style.display = 'block';
+                return;
+            }
+
             btn.disabled = true;
             btn.innerText = 'Authenticating...';
-            alertBox.style.display = 'none';
 
             const res = await RoadFix.login(email, password, role);
 

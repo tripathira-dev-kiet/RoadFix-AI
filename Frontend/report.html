@@ -103,6 +103,32 @@
             display: inline-block;
             margin-top: 6px;
         }
+
+        .camera-capture-box {
+            background: #f8fafc;
+            border: 1px dashed #94a3b8;
+            border-radius: 8px;
+            padding: 14px;
+            margin-top: 6px;
+        }
+
+        .camera-video-box {
+            background: #0f172a;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            min-height: 260px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .camera-video-box video, .camera-video-box img {
+            width: 100%;
+            max-height: 360px;
+            object-fit: cover;
+            display: block;
+        }
     </style>
 </head>
 <body>
@@ -150,10 +176,21 @@
                 <label for="title">Title / Short Summary</label>
                 <input type="text" id="title" placeholder="e.g. Deep Pothole outside Metro Pillar 42">
 
-                <label for="photo">Upload Issue Photo (JPG / PNG)</label>
-                <input type="file" id="photo" accept="image/*" onchange="previewImage(event)">
-                <div id="previewBox" class="preview-box">
-                    <img id="previewImg" src="" alt="Photo preview">
+                <label>Live Issue Photo (Camera Only) *</label>
+                <div class="camera-capture-box">
+                    <button type="button" id="camReportBtn" class="btn btn-primary btn-sm" onclick="openLiveCamera()">
+                        📷 Open Live Camera & Click Photo
+                    </button>
+                    <div style="font-size:12px; color:#64748b; margin-top:6px;">
+                        Click a live photo of the road hazard directly using your device camera.
+                    </div>
+                    <div id="previewBox" class="preview-box">
+                        <img id="previewImg" src="" alt="Live photo preview">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+                            <span style="font-size:12px; color:#15803d; font-weight:700;">✅ Live Camera Photo Captured</span>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="openLiveCamera()">🔁 Retake</button>
+                        </div>
+                    </div>
                 </div>
 
                 <label for="location">Location / Landmark Address *</label>
@@ -184,6 +221,38 @@
         </div>
     </div>
 
+    <!-- Modal: Live Camera Capture -->
+    <div id="liveCameraModal" class="modal-overlay">
+        <div class="modal-content" style="max-width:560px;">
+            <div class="modal-header">
+                <h3 style="color:var(--primary);">📷 Live Road Hazard Camera</h3>
+                <button type="button" class="modal-close" onclick="closeLiveCamera()">&times;</button>
+            </div>
+
+            <div id="cameraStatusMsg" style="display:none; padding:10px 12px; border-radius:6px; font-size:13px; margin-bottom:12px;"></div>
+
+            <div class="camera-video-box">
+                <video id="cameraVideo" autoplay playsinline muted style="display:none;"></video>
+                <img id="cameraSnapshotImg" src="" alt="Captured hazard photo" style="display:none;">
+                <div id="cameraLoadingState" style="color:#cbd5e1; font-size:14px; padding:30px; text-align:center;">
+                    📡 Starting live camera...
+                </div>
+            </div>
+
+            <canvas id="cameraCanvas" style="display:none;"></canvas>
+
+            <div id="cameraLiveControls" style="display:none; gap:10px; margin-top:14px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" onclick="captureLiveSnapshot()" style="flex:2;">📸 Click Hazard Photo</button>
+                <button type="button" class="btn btn-secondary" onclick="switchCameraFacing()" style="flex:1;">🔄 Switch Camera</button>
+            </div>
+
+            <div id="cameraPreviewControls" style="display:none; gap:10px; margin-top:14px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-accent" onclick="confirmCapturedPhoto()" style="flex:2;">✅ Use This Photo</button>
+                <button type="button" class="btn btn-secondary" onclick="retakeLivePhoto()" style="flex:1;">🔁 Retake</button>
+            </div>
+        </div>
+    </div>
+
     <footer>
         <div class="copyright">
             © 2026 RoadFix AI | Civic Issue Reporting & Tracking Platform | KIET
@@ -205,24 +274,148 @@
         });
 
         let selectedPhotoData = "";
+        let activeMediaStream = null;
+        let currentFacingMode = 'environment';
+        let tempSnapshotDataUrl = '';
 
-        async function previewImage(event) {
-            const file = event.target.files[0];
-            const previewBox = document.getElementById('previewBox');
-            const previewImg = document.getElementById('previewImg');
-            if (file) {
-                try {
-                    const compressed = await RoadFix.compressImage(file, 1024, 768, 0.75);
-                    selectedPhotoData = compressed;
-                    previewImg.src = compressed;
-                    previewBox.style.display = 'block';
-                } catch (err) {
-                    alert("⚠️ Photo could not be processed: " + err.message);
-                }
-            } else {
-                selectedPhotoData = "";
-                previewBox.style.display = 'none';
+        async function openLiveCamera() {
+            tempSnapshotDataUrl = '';
+            document.getElementById('liveCameraModal').style.display = 'flex';
+            await startCameraStream();
+        }
+
+        function setCameraStatus(msg, isError = false) {
+            const el = document.getElementById('cameraStatusMsg');
+            if (!msg) {
+                el.style.display = 'none';
+                return;
             }
+            el.style.display = 'block';
+            el.style.background = isError ? '#fee2e2' : '#e0f2fe';
+            el.style.color = isError ? '#b91c1c' : '#0369a1';
+            el.style.border = isError ? '1px solid #fca5a5' : '1px solid #bae6fd';
+            el.innerText = msg;
+        }
+
+        function stopCameraStream() {
+            if (activeMediaStream) {
+                activeMediaStream.getTracks().forEach(track => track.stop());
+                activeMediaStream = null;
+            }
+            const video = document.getElementById('cameraVideo');
+            if (video) {
+                video.srcObject = null;
+                video.style.display = 'none';
+            }
+        }
+
+        async function startCameraStream() {
+            stopCameraStream();
+            const video = document.getElementById('cameraVideo');
+            const snapImg = document.getElementById('cameraSnapshotImg');
+            const loading = document.getElementById('cameraLoadingState');
+            const liveControls = document.getElementById('cameraLiveControls');
+            const previewControls = document.getElementById('cameraPreviewControls');
+
+            snapImg.style.display = 'none';
+            previewControls.style.display = 'none';
+            liveControls.style.display = 'none';
+            loading.style.display = 'block';
+            loading.innerText = '📡 Starting live camera...';
+            setCameraStatus('');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                loading.innerText = '⚠️ Live camera API is not supported in this browser or context (requires localhost/HTTPS).';
+                setCameraStatus('Camera unavailable: Browser does not support navigator.mediaDevices.getUserMedia here.', true);
+                return;
+            }
+
+            try {
+                activeMediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: currentFacingMode },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                });
+                video.srcObject = activeMediaStream;
+                await video.play();
+                loading.style.display = 'none';
+                video.style.display = 'block';
+                liveControls.style.display = 'flex';
+            } catch (err) {
+                stopCameraStream();
+                loading.style.display = 'block';
+                loading.innerText = '📷 Camera could not be opened.';
+                let reason = err && err.message ? err.message : 'Permission denied or no camera found.';
+                if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+                    reason = 'Camera permission denied. Allow camera access in your browser address bar and try again.';
+                } else if (err && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError')) {
+                    reason = 'No camera device found on this system. Connect a webcam or open this portal on a phone with a camera.';
+                }
+                setCameraStatus('⚠️ ' + reason, true);
+            }
+        }
+
+        async function switchCameraFacing() {
+            currentFacingMode = (currentFacingMode === 'environment') ? 'user' : 'environment';
+            await startCameraStream();
+        }
+
+        function captureLiveSnapshot() {
+            const video = document.getElementById('cameraVideo');
+            const canvas = document.getElementById('cameraCanvas');
+            const snapImg = document.getElementById('cameraSnapshotImg');
+            if (!video || !video.videoWidth || !video.videoHeight) {
+                setCameraStatus('⚠️ Camera feed is still loading. Please wait a second and click again.', true);
+                return;
+            }
+
+            const maxW = 1024;
+            const maxH = 768;
+            let w = video.videoWidth;
+            let h = video.videoHeight;
+            if (w > maxW) {
+                h = Math.round((h * maxW) / w);
+                w = maxW;
+            }
+            if (h > maxH) {
+                w = Math.round((w * maxH) / h);
+                h = maxH;
+            }
+
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, w, h);
+            tempSnapshotDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+            stopCameraStream();
+            snapImg.src = tempSnapshotDataUrl;
+            snapImg.style.display = 'block';
+            document.getElementById('cameraLiveControls').style.display = 'none';
+            document.getElementById('cameraPreviewControls').style.display = 'flex';
+            setCameraStatus('✅ Photo captured! Review it and click "Use This Photo".', false);
+        }
+
+        async function retakeLivePhoto() {
+            tempSnapshotDataUrl = '';
+            await startCameraStream();
+        }
+
+        function confirmCapturedPhoto() {
+            if (!tempSnapshotDataUrl) return;
+            selectedPhotoData = tempSnapshotDataUrl;
+            document.getElementById('previewImg').src = tempSnapshotDataUrl;
+            document.getElementById('previewBox').style.display = 'block';
+            document.getElementById('camReportBtn').innerText = '📷 Retake Live Camera Photo';
+            closeLiveCamera();
+        }
+
+        function closeLiveCamera() {
+            stopCameraStream();
+            document.getElementById('liveCameraModal').style.display = 'none';
         }
 
         function fetchCurrentLocation() {
@@ -254,47 +447,92 @@
         async function handleComplaintSubmit(e) {
             e.preventDefault();
             const btn = document.getElementById('submitBtn');
+            const cat = document.getElementById('issueType').value;
+            const locationVal = document.getElementById('location').value.trim();
+            const descVal = document.getElementById('description').value.trim();
+            const citizenEmailVal = document.getElementById('citizenEmail').value.trim();
+
+            if (!cat) {
+                alert('⚠️ Please select an Issue Category / Type.');
+                return;
+            }
+            if (!selectedPhotoData) {
+                alert('📷 Please click a live photo of the road hazard using the "Open Live Camera & Click Photo" button first.');
+                document.getElementById('camReportBtn')?.focus();
+                return;
+            }
+            if (!locationVal) {
+                alert('⚠️ Please enter the Location / Landmark address.');
+                return;
+            }
+            if (!descVal) {
+                alert('⚠️ Please enter a detailed description of the hazard.');
+                return;
+            }
+            if (citizenEmailVal && !RoadFix.validateEmail(citizenEmailVal)) {
+                alert("⚠️ Please enter a valid email address containing '@'.");
+                return;
+            }
+
             btn.disabled = true;
             btn.innerText = 'Submitting Complaint...';
-
-            const cat = document.getElementById('issueType').value;
             const defaultPhoto = (RoadFix.CATEGORY_DEFAULT_PHOTOS && RoadFix.CATEGORY_DEFAULT_PHOTOS[cat]) 
                 ? RoadFix.CATEGORY_DEFAULT_PHOTOS[cat] 
                 : "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=1200&q=80";
 
+            const latVal = document.getElementById('latitude').value;
+            const lonVal = document.getElementById('longitude').value;
+
             const newComplaint = {
                 category: cat,
-                title: document.getElementById('title').value || cat,
-                location: document.getElementById('location').value,
+                title: document.getElementById('title').value.trim() || cat,
+                location: document.getElementById('location').value.trim(),
+                latitude: latVal ? parseFloat(latVal) : null,
+                longitude: lonVal ? parseFloat(lonVal) : null,
                 severity: document.getElementById('severity').value,
-                description: document.getElementById('description').value,
-                citizenEmail: document.getElementById('citizenEmail').value,
+                description: document.getElementById('description').value.trim(),
+                citizenEmail: document.getElementById('citizenEmail').value.trim(),
                 photoUrl: selectedPhotoData || defaultPhoto
             };
 
-            const saved = await RoadFix.addComplaint(newComplaint);
+            try {
+                const saved = await RoadFix.addComplaint(newComplaint);
 
-            // Show success view
-            document.getElementById('complaintForm').style.display = 'none';
-            document.getElementById('newTrackingId').innerText = saved.id;
-            document.getElementById('trackLink').href = `track.html?id=${encodeURIComponent(saved.id)}`;
+                // Show success view
+                document.getElementById('complaintForm').style.display = 'none';
+                document.getElementById('newTrackingId').innerText = saved.id;
+                document.getElementById('trackLink').href = `track.html?id=${encodeURIComponent(saved.id)}`;
 
-            document.getElementById('aiSummary').innerHTML = `
-                <div class="ai-detected-pill" style="font-size:14px; padding:8px 14px; background:#e0f2fe; color:#0369a1; border-radius:20px; font-weight:bold;">
-                    🤖 AI Detection: ${saved.aiDetected} (${saved.aiConfidence} Confidence)
-                </div>
-                <div style="font-size:13px; color:#334155; margin-top:10px; background:#f8fafc; padding:10px; border-radius:6px; border-left:3px solid #0284c7; text-align:left;">
-                    <b>Safety Analysis:</b> ${saved.aiHazard}
-                </div>
-            `;
-            document.getElementById('successCard').style.display = 'block';
+                const esc = RoadFix.escapeHtml;
+                document.getElementById('aiSummary').innerHTML = `
+                    <div class="ai-detected-pill" style="font-size:14px; padding:8px 14px; background:#e0f2fe; color:#0369a1; border-radius:20px; font-weight:bold;">
+                        🤖 AI Detection: ${esc(saved.aiDetected)} (${esc(saved.aiConfidence)} Confidence)
+                    </div>
+                    <div style="font-size:13px; color:#334155; margin-top:10px; background:#f8fafc; padding:10px; border-radius:6px; border-left:3px solid #0284c7; text-align:left;">
+                        <b>Safety Analysis:</b> ${esc(saved.aiHazard)}
+                    </div>
+                `;
+                document.getElementById('successCard').style.display = 'block';
+            } catch (err) {
+                alert("❌ Could not submit complaint: " + err.message);
+                btn.disabled = false;
+                btn.innerText = '🚀 Submit Complaint to Municipal Authority';
+            }
         }
 
         function resetForm() {
             document.getElementById('complaintForm').reset();
+            selectedPhotoData = "";
+            document.getElementById('latitude').value = "";
+            document.getElementById('longitude').value = "";
+            const user = RoadFix.getUser();
+            if (user && user.email) {
+                document.getElementById('citizenEmail').value = user.email;
+            }
             document.getElementById('complaintForm').style.display = 'block';
             document.getElementById('successCard').style.display = 'none';
             document.getElementById('previewBox').style.display = 'none';
+            document.getElementById('camReportBtn').innerText = '📷 Open Live Camera & Click Photo';
             document.getElementById('coordsBadge').style.display = 'none';
             document.getElementById('submitBtn').disabled = false;
             document.getElementById('submitBtn').innerText = '🚀 Submit Complaint to Municipal Authority';

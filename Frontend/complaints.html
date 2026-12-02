@@ -129,12 +129,13 @@
                 <label style="margin:0; font-size:13px; color:var(--text-muted);">Category:</label>
                 <select id="categoryFilter" onchange="filterCards()">
                     <option value="ALL">All Categories</option>
-                    <option value="POTHOLE">Pothole</option>
-                    <option value="DRAINAGE">Drainage Problem</option>
-                    <option value="STREETLIGHT">Street Light</option>
-                    <option value="GARBAGE">Garbage</option>
-                    <option value="WATER_LEAKAGE">Water Leakage</option>
-                    <option value="ROAD_CRACK">Road Damage / Crack</option>
+                    <option value="Pothole">Pothole</option>
+                    <option value="Drainage">Drainage Problem</option>
+                    <option value="Street Light">Street Light</option>
+                    <option value="Garbage">Garbage</option>
+                    <option value="Water Leakage">Water Leakage</option>
+                    <option value="Road Damage">Road Damage / Crack</option>
+                    <option value="Other">Other Civic Hazard</option>
                 </select>
             </div>
 
@@ -174,7 +175,7 @@
 
             const filtered = allIssues.filter(item => {
                 const matchStatus = (status === 'ALL' || item.status === status);
-                const matchCategory = (category === 'ALL' || (item.category && item.category.toUpperCase().includes(category)));
+                const matchCategory = (category === 'ALL' || (item.category && item.category.toLowerCase() === category.toLowerCase()));
                 const matchQuery = (!q ||
                     (item.id && item.id.toLowerCase().includes(q)) ||
                     (item.title && item.title.toLowerCase().includes(q)) ||
@@ -200,26 +201,30 @@
                 return;
             }
 
-            grid.innerHTML = issues.map(c => `
+            grid.innerHTML = issues.map(c => {
+                const esc = RoadFix.escapeHtml;
+                const desc = c.description && c.description.length > 110 ? c.description.substring(0, 110) + '...' : (c.description || '');
+                return `
                 <div class="c-card">
-                    <img class="c-card-img" src="${c.photoUrl || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=800&q=80'}" alt="${c.title}">
+                    <img class="c-card-img" src="${esc(c.photoUrl || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=800&q=80')}" onerror="this.src='https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=800&q=80'" alt="${esc(c.title)}">
                     <div class="c-card-body">
                         <div class="c-card-header">
-                            <span class="badge badge-${c.status}">${(c.status || 'SUBMITTED').replace('_', ' ')}</span>
-                            <span class="sev-${c.severity || 'Medium'}">${c.severity || 'Medium'}</span>
+                            <span class="badge badge-${esc(c.status)}">${esc((c.status || 'SUBMITTED').replace('_', ' '))}</span>
+                            <span class="sev-${esc(c.severity || 'Medium')}">${esc(c.severity || 'Medium')}</span>
                         </div>
-                        <h3 class="c-card-title">${c.title}</h3>
-                        <div class="c-card-location">📍 ${c.location}</div>
-                        <p class="c-card-desc">${c.description && c.description.length > 110 ? c.description.substring(0, 110) + '...' : (c.description || '')}</p>
+                        <h3 class="c-card-title">${esc(c.title)}</h3>
+                        <div class="c-card-location">📍 ${esc(c.location)}</div>
+                        <p class="c-card-desc">${esc(desc)}</p>
                         <div style="display:flex; justify-content:space-between; align-items:center; padding-top:10px; border-top:1px solid #f1f5f9;">
-                            <span style="font-size:12px; color:#64748b; font-weight:600;">${c.id}</span>
+                            <span style="font-size:12px; color:#64748b; font-weight:600;">${esc(c.id)}</span>
                             <a href="track.html?id=${encodeURIComponent(c.id)}" class="btn btn-primary btn-sm">
                                 🔍 Track Status
                             </a>
                         </div>
                     </div>
                 </div>
-            `).join('');
+            `;
+            }).join('');
         }
     </script>
 </body>
