@@ -87,16 +87,28 @@
             box-shadow: 0 0 0 4px rgba(23, 105, 170, 0.2);
         }
 
+        .timeline.all-resolved::before {
+            background: #16a34a;
+        }
+
         .timeline-step.completed .step-circle {
             border-color: #16a34a;
             background: #16a34a;
             color: #ffffff;
         }
 
+        .timeline.all-resolved #step-RESOLVED .step-circle {
+            box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.22);
+        }
+
         .timeline-step.active .step-label,
         .timeline-step.completed .step-label {
             color: var(--primary);
             font-weight: 700;
+        }
+
+        .timeline.all-resolved #step-RESOLVED .step-label {
+            color: #15803d;
         }
 
         /* Details Card */
@@ -439,6 +451,7 @@
         }
 
         function updateTimeline(status) {
+            const timelineEl = document.getElementById('statusTimeline');
             const steps = ['SUBMITTED', 'VERIFIED', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED'];
             const statusOrder = {
                 'SUBMITTED': 0,
@@ -447,8 +460,13 @@
                 'IN_PROGRESS': 3,
                 'RESOLVED': 4
             };
+            const normalizedStatus = (status || '').toUpperCase();
 
-            if (status === 'REJECTED') {
+            if (timelineEl) {
+                timelineEl.classList.toggle('all-resolved', normalizedStatus === 'RESOLVED');
+            }
+
+            if (normalizedStatus === 'REJECTED') {
                 steps.forEach((stepName) => {
                     const el = document.getElementById(`step-${stepName}`);
                     if (el) el.className = 'timeline-step';
@@ -457,13 +475,13 @@
                 return;
             }
 
-            const currentIndex = statusOrder[status] !== undefined ? statusOrder[status] : 0;
+            const currentIndex = statusOrder[normalizedStatus] !== undefined ? statusOrder[normalizedStatus] : 0;
 
             steps.forEach((stepName, idx) => {
                 const el = document.getElementById(`step-${stepName}`);
                 if (!el) return;
                 el.className = 'timeline-step';
-                if (idx < currentIndex) {
+                if (normalizedStatus === 'RESOLVED' || idx < currentIndex) {
                     el.classList.add('completed');
                 } else if (idx === currentIndex) {
                     el.classList.add('active');
