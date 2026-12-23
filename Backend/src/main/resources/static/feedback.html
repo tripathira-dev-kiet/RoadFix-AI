@@ -95,15 +95,15 @@
 
     <div class="container">
         <div class="feedback-box">
-            <h2>⭐ Citizen Service Feedback</h2>
-            <p class="subtitle">Your feedback holds municipal authorities and repair crews accountable to quality standards.</p>
+            <h2 id="feedbackHeading">⭐ Citizen Service Feedback</h2>
+            <p id="feedbackSubtitle" class="subtitle">Your feedback holds municipal authorities and repair crews accountable to quality standards.</p>
 
             <div id="successBox" class="success-box">
-                <h3 style="color:#15803d; margin-bottom:8px;">🎉 Thank You for Your Feedback!</h3>
-                <p style="color:#334155; font-size:14px;">Your review and rating have been recorded in the municipal transparency log.</p>
+                <h3 id="successTitle" style="color:#15803d; margin-bottom:8px;">🎉 Thank You for Your Feedback!</h3>
+                <p id="successMsg" style="color:#334155; font-size:14px;">Your review and rating have been recorded in the municipal transparency log.</p>
                 <div style="margin-top:16px;">
-                    <a href="index.html" class="btn btn-primary" style="margin-right:10px;">Return Home</a>
-                    <a href="complaints.html" class="btn btn-secondary">Explore Other Complaints</a>
+                    <a id="backToTrackBtn" href="track.html" class="btn btn-primary" style="margin-right:10px;">🔍 Back to Track</a>
+                    <a href="index.html" class="btn btn-secondary">Return Home</a>
                 </div>
             </div>
 
@@ -158,18 +158,86 @@
 
     <script src="js/api.js"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
+        let editingFeedbackId = null;
+        let cachedFeedbacks = [];
+
+        const SPEED_LABEL_TO_VAL = {
+            'Very Slow': 1,
+            'Delayed': 2,
+            'Acceptable': 3,
+            'Quick': 4,
+            'Rapid & Efficient': 5
+        };
+
+        document.addEventListener('DOMContentLoaded', async () => {
             const params = new URLSearchParams(window.location.search);
             const id = params.get('id') || localStorage.getItem('lastComplaintId');
+            const complaintInput = document.getElementById('complaintId');
             if (id) {
-                document.getElementById('complaintId').value = id;
+                complaintInput.value = id;
             }
 
             const user = RoadFix.getUser();
             if (user && user.email) {
                 document.getElementById('citizenEmail').value = user.email;
             }
+
+            try {
+                cachedFeedbacks = await RoadFix.getFeedbacks();
+            } catch (e) {
+                cachedFeedbacks = [];
+            }
+
+            if (complaintInput.value.trim()) {
+                checkAndLoadExistingReview(complaintInput.value.trim());
+            }
+
+            complaintInput.addEventListener('blur', () => {
+                checkAndLoadExistingReview(complaintInput.value.trim());
+            });
         });
+
+        function checkAndLoadExistingReview(complaintId) {
+            const cleanId = (complaintId || '').trim().toUpperCase();
+            const existing = cleanId
+                ? cachedFeedbacks.find(f => f.complaintId && f.complaintId.toUpperCase() === cleanId)
+                : null;
+
+            const heading = document.getElementById('feedbackHeading');
+            const subtitle = document.getElementById('feedbackSubtitle');
+            const btn = document.getElementById('feedbackBtn');
+
+            if (existing) {
+                editingFeedbackId = existing.id || null;
+                heading.innerText = '✏️ Edit Your Service Feedback';
+                subtitle.innerText = `You have already reviewed ${cleanId}. Update your rating or comment below.`;
+                btn.innerText = '💾 Update Your Review';
+
+                setRating(Math.max(1, Math.min(5, Number(existing.rating || 5))));
+
+                const speedVal = SPEED_LABEL_TO_VAL[existing.resolutionSpeed] || 5;
+                const speedBtns = document.querySelectorAll('#speedGroup .speed-btn');
+                if (speedBtns[speedVal - 1]) {
+                    setSpeed(speedVal, speedBtns[speedVal - 1]);
+                }
+
+                if (existing.experience) {
+                    const expSel = document.getElementById('experience');
+                    if (Array.from(expSel.options).some(o => o.value === existing.experience)) {
+                        expSel.value = existing.experience;
+                    }
+                }
+                document.getElementById('comment').value = existing.comments || existing.comment || '';
+                if (existing.citizenEmail && !document.getElementById('citizenEmail').value) {
+                    document.getElementById('citizenEmail').value = existing.citizenEmail;
+                }
+            } else {
+                editingFeedbackId = null;
+                heading.innerText = '⭐ Citizen Service Feedback';
+                subtitle.innerText = 'Your feedback holds municipal authorities and repair crews accountable to quality standards.';
+                btn.innerText = '🚀 Submit Citizen Feedback';
+            }
+        }
 
         function setRating(val) {
             document.getElementById('ratingValue').value = val;
@@ -210,13 +278,14 @@
             }
 
             btn.disabled = true;
-            btn.innerText = '⏳ Submitting Feedback...';
+            btn.innerText = editingFeedbackId ? '⏳ Updating Review...' : '⏳ Submitting Feedback...';
 
             const user = RoadFix.getUser();
             const speedVal = document.getElementById('speedValue').value;
             const speedText = speedVal === '5' ? 'Rapid & Efficient' : 
                              (speedVal === '4' ? 'Quick' : 
-                             (speedVal === '3' ? 'Acceptable' : 'Delayed'));
+                             (speedVal === '3' ? 'Acceptable' : 
+                             (speedVal === '2' ? 'Delayed' : 'Very Slow')));
 
             const feedbackData = {
                 complaintId: complaintId,
@@ -230,20 +299,28 @@
             };
 
             try {
-                const res = await RoadFix.submitFeedback(feedbackData);
+                const res = editingFeedbackId
+                    ? await RoadFix.updateFeedback(editingFeedbackId, feedbackData)
+                    : await RoadFix.submitFeedback(feedbackData);
                 if (!res || !res.success) {
-                    alert('❌ Could not submit feedback: ' + (res && res.message ? res.message : 'Server error'));
+                    alert('❌ Could not save feedback: ' + (res && res.message ? res.message : 'Server error'));
                     btn.disabled = false;
-                    btn.innerText = '🚀 Submit Citizen Feedback';
+                    btn.innerText = editingFeedbackId ? '💾 Update Your Review' : '🚀 Submit Citizen Feedback';
                     return;
                 }
 
+                const isUpdated = Boolean(editingFeedbackId || res.updated);
+                document.getElementById('successTitle').innerText = isUpdated ? '✅ Your Review Has Been Updated!' : '🎉 Thank You for Your Feedback!';
+                document.getElementById('successMsg').innerText = isUpdated
+                    ? 'Your edited rating and review have been saved successfully.'
+                    : 'Your review and rating have been recorded in the municipal transparency log.';
+                document.getElementById('backToTrackBtn').href = `track.html?id=${encodeURIComponent(complaintId)}`;
                 document.getElementById('feedbackForm').style.display = 'none';
                 document.getElementById('successBox').style.display = 'block';
             } catch (err) {
-                alert('❌ Error submitting feedback: ' + err.message);
+                alert('❌ Error saving feedback: ' + err.message);
                 btn.disabled = false;
-                btn.innerText = '🚀 Submit Citizen Feedback';
+                btn.innerText = editingFeedbackId ? '💾 Update Your Review' : '🚀 Submit Citizen Feedback';
             }
         }
     </script>

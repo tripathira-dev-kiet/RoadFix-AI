@@ -723,23 +723,55 @@ public class ApiController {
             return errorResponse(HttpStatus.BAD_REQUEST, "Please provide a valid email address containing '@'.");
         }
 
-        Document doc = new Document();
-        doc.put("trackingNumber", tracking);
-        doc.put("complaintId", tracking);
-        doc.put("citizenName", cName);
-        doc.put("citizenEmail", cEmail);
-        doc.put("rating", rating);
-        doc.put("resolutionSpeed", body.get("resolutionSpeed") != null ? body.get("resolutionSpeed").toString() : (rating >= 5 ? "Rapid & Efficient" : "Quick"));
-        doc.put("experience", body.get("experience") != null ? body.get("experience").toString() : "Good");
-        doc.put("comments", comment);
-        doc.put("date", LocalDate.now().toString());
+        String resolutionSpeed = body.get("resolutionSpeed") != null ? body.get("resolutionSpeed").toString() : (rating >= 5 ? "Rapid & Efficient" : "Quick");
+        String experience = body.get("experience") != null ? body.get("experience").toString() : "Good";
+        String today = LocalDate.now().toString();
 
         try {
+            // Update existing review for this complaintId instead of creating duplicate feedback
+            Query existingQuery = new Query(Criteria.where("complaintId").regex("^" + Pattern.quote(tracking) + "$", "i"));
+            Document existing = mongoTemplate.findOne(existingQuery, Document.class, "feedbacks");
+
+            if (existing != null) {
+                Update update = new Update()
+                    .set("trackingNumber", tracking)
+                    .set("complaintId", tracking)
+                    .set("citizenName", cName)
+                    .set("citizenEmail", cEmail)
+                    .set("rating", rating)
+                    .set("resolutionSpeed", resolutionSpeed)
+                    .set("experience", experience)
+                    .set("comments", comment)
+                    .set("date", today);
+                mongoTemplate.updateFirst(new Query(Criteria.where("_id").is(existing.get("_id"))), update, "feedbacks");
+                System.out.println(">>> [MONGODB FEEDBACK UPDATED] Collection 'feedbacks' | Tracking: " + tracking + " | Rating: " + rating);
+
+                Map<String, Object> res = new HashMap<>();
+                res.put("success", true);
+                res.put("updated", true);
+                res.put("id", existing.get("_id") != null ? existing.get("_id").toString() : "");
+                res.put("message", "Your review has been updated successfully!");
+                return ResponseEntity.ok(res);
+            }
+
+            Document doc = new Document();
+            doc.put("trackingNumber", tracking);
+            doc.put("complaintId", tracking);
+            doc.put("citizenName", cName);
+            doc.put("citizenEmail", cEmail);
+            doc.put("rating", rating);
+            doc.put("resolutionSpeed", resolutionSpeed);
+            doc.put("experience", experience);
+            doc.put("comments", comment);
+            doc.put("date", today);
+
             mongoTemplate.insert(doc, "feedbacks");
             System.out.println(">>> [MONGODB FEEDBACK SAVED] Collection 'feedbacks' | Tracking: " + tracking + " | Citizen: " + cName + " | Rating: " + rating);
 
             Map<String, Object> res = new HashMap<>();
             res.put("success", true);
+            res.put("updated", false);
+            res.put("id", doc.get("_id") != null ? doc.get("_id").toString() : "");
             res.put("message", "Feedback recorded successfully in MongoDB database (roadfix_db)!");
             return ResponseEntity.ok(res);
         } catch (Exception e) {
@@ -749,6 +781,67 @@ public class ApiController {
             err.put("success", false);
             err.put("message", "Failed to save feedback to MongoDB: " + e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(err);
+        }
+    }
+
+    @PutMapping("/feedback/{id}")
+    public ResponseEntity<?> updateFeedback(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        if (!isMongoConnected()) {
+            return mongoUnavailableResponse();
+        }
+        try {
+            String cleanId = id != null ? id.trim() : "";
+            Query query = new Query(Criteria.where("_id").is(cleanId));
+            Document existing = mongoTemplate.findOne(query, Document.class, "feedbacks");
+            if (existing == null && org.bson.types.ObjectId.isValid(cleanId)) {
+                query = new Query(Criteria.where("_id").is(new org.bson.types.ObjectId(cleanId)));
+                existing = mongoTemplate.findOne(query, Document.class, "feedbacks");
+            }
+            if (existing == null) {
+                return ResponseEntity.notFound().build();
+            }
+
+            String comment = body.get("comments") != null ? body.get("comments").toString().trim() :
+                            (body.get("comment") != null ? body.get("comment").toString().trim() : "");
+            if (comment.isEmpty()) {
+                return errorResponse(HttpStatus.BAD_REQUEST, "Feedback comments cannot be empty.");
+            }
+            int rating = 5;
+            if (body.get("rating") != null) {
+                try {
+                    rating = Math.max(1, Math.min(5, Integer.parseInt(body.get("rating").toString())));
+                } catch (Exception ignored) {}
+            }
+
+            Update update = new Update()
+                .set("rating", rating)
+                .set("comments", comment)
+                .set("date", LocalDate.now().toString());
+            if (body.get("resolutionSpeed") != null) update.set("resolutionSpeed", body.get("resolutionSpeed").toString());
+            if (body.get("experience") != null) update.set("experience", body.get("experience").toString());
+            if (body.get("citizenName") != null && !body.get("citizenName").toString().isBlank()) {
+                update.set("citizenName", body.get("citizenName").toString().trim());
+            }
+            if (body.get("citizenEmail") != null) {
+                String cEmail = body.get("citizenEmail").toString().trim().toLowerCase();
+                if (!cEmail.isEmpty() && !isValidEmail(cEmail)) {
+                    return errorResponse(HttpStatus.BAD_REQUEST, "Please provide a valid email address containing '@'.");
+                }
+                update.set("citizenEmail", cEmail);
+            }
+
+            mongoTemplate.updateFirst(query, update, "feedbacks");
+            System.out.println(">>> [MONGODB FEEDBACK EDITED] ID: " + cleanId + " | Rating: " + rating);
+
+            Map<String, Object> res = new HashMap<>();
+            res.put("success", true);
+            res.put("updated", true);
+            res.put("id", cleanId);
+            res.put("message", "Your review has been updated successfully!");
+            return ResponseEntity.ok(res);
+        } catch (Exception e) {
+            invalidateMongoCache();
+            return errorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to update feedback: " + e.getMessage());
         }
     }
 

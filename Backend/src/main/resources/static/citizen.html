@@ -265,6 +265,7 @@
     <script src="js/api.js"></script>
     <script>
         let myComplaints = [];
+        let allFeedbacks = [];
 
         document.addEventListener('DOMContentLoaded', () => {
             if (!RoadFix.requireAuth('CITIZEN', '👤 Citizen Login Required: Please sign in with your citizen account to access your personal dashboard.')) return;
@@ -282,8 +283,12 @@
         async function loadCitizenDashboard() {
             try {
                 const user = RoadFix.getUser();
-                const all = await RoadFix.getComplaints(user && user.email ? user.email : null);
+                const [all, feedbacks] = await Promise.all([
+                    RoadFix.getComplaints(user && user.email ? user.email : null),
+                    RoadFix.getFeedbacks()
+                ]);
                 myComplaints = all;
+                allFeedbacks = feedbacks || [];
 
                 // Update Stats
                 const total = myComplaints.length;
@@ -350,11 +355,12 @@
                         <a href="track.html?id=${encodeURIComponent(c.id)}" class="btn btn-primary btn-sm" style="width:100%; text-align:center;">
                             🔍 Live Track
                         </a>
-                        ${c.status === 'RESOLVED' ? `
-                            <a href="feedback.html?id=${encodeURIComponent(c.id)}" class="btn btn-accent btn-sm" style="width:100%; text-align:center;">
-                                ⭐ Rate Repair
-                            </a>
-                        ` : ''}
+                        ${c.status === 'RESOLVED' ? (() => {
+                            const hasFb = allFeedbacks.some(f => f.complaintId && f.complaintId.toUpperCase() === c.id.toUpperCase());
+                            return hasFb
+                                ? `<a href="feedback.html?id=${encodeURIComponent(c.id)}&edit=1" class="btn btn-secondary btn-sm" style="width:100%; text-align:center;">✏️ Edit Review</a>`
+                                : `<a href="feedback.html?id=${encodeURIComponent(c.id)}" class="btn btn-accent btn-sm" style="width:100%; text-align:center;">⭐ Rate Repair</a>`;
+                        })() : ''}
                     </div>
                 </div>
             `).join('');

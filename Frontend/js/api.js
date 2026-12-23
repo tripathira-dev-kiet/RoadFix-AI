@@ -476,6 +476,23 @@ const RoadFix = {
         }
     },
 
+    async updateFeedback(id, feedbackData) {
+        try {
+            const res = await this.fetchWithTimeout(`${API_BASE}/feedback/${encodeURIComponent(id)}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(feedbackData)
+            }, 20000);
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success) {
+                return data;
+            }
+            return { success: false, message: data.message || "Failed to update feedback." };
+        } catch (e) {
+            return { success: false, message: "Cannot reach backend server to update feedback." };
+        }
+    },
+
     async deleteFeedback(id) {
         const res = await this.fetchWithTimeout(`${API_BASE}/feedback/${encodeURIComponent(id)}`, {
             method: 'DELETE'
