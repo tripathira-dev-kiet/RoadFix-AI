@@ -1,13 +1,22 @@
 // RoadFix AI - API & Client Manager (MongoDB Backend Edition)
 
-// Auto-detect production domain, Backend port 8082, or standalone Frontend dev server (e.g. port 5500/3000)
+// Live deployed Render Backend URL
+const RENDER_BACKEND_API = 'https://roadfix-ai.onrender.com/api';
+
+// Auto-detect environment:
+// - Local frontend dev server (e.g. localhost:5500) -> local backend localhost:8082/api
+// - Separately deployed frontend (GitHub Pages / Netlify / Vercel / file://) -> Render backend
+// - Directly served from Render or localhost:8082 -> same-origin /api
 const API_BASE = (() => {
     if (typeof window === 'undefined' || !window.location || !window.location.origin || window.location.origin === 'null' || window.location.origin.startsWith('file:')) {
-        return 'http://localhost:8082/api';
+        return RENDER_BACKEND_API;
     }
     const { hostname, port, origin } = window.location;
-    if ((hostname === 'localhost' || hostname === '127.0.0.1') && port !== '8082') {
-        return `http://${hostname}:8082/api`;
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+        return port === '8082' ? `${origin}/api` : `http://${hostname}:8082/api`;
+    }
+    if (hostname.endsWith('github.io') || hostname.endsWith('netlify.app') || hostname.endsWith('vercel.app')) {
+        return RENDER_BACKEND_API;
     }
     return `${origin}/api`;
 })();
