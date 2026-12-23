@@ -946,7 +946,12 @@
                 <div style="line-height:1.7; font-size:14px;">
                     <p><b>Issue Title:</b> ${esc(issue.title)}</p>
                     <p><b>Description:</b> ${esc(issue.description || 'No description provided')}</p>
-                    <p><b>Location:</b> ${esc(issue.location)}</p>
+                    <p><b>Location:</b> <span id="adminModalExactLoc">${esc(issue.photoAddress && (!issue.location || issue.location.toLowerCase().startsWith('coordinates:')) ? issue.photoAddress : issue.location)}</span>
+                        ${RoadFix.mapsLink(issue.latitude, issue.longitude, issue.photoAddress || issue.location)
+                            ? ` &nbsp;<a href="${RoadFix.mapsLink(issue.latitude, issue.longitude, issue.photoAddress || issue.location)}" target="_blank" rel="noopener" style="color:#0369a1; font-size:12px; font-weight:600;">📍 Open in Maps ↗</a>`
+                            : ''}
+                        ${issue.geotagVerified ? ` &nbsp;<span style="background:#dcfce7;color:#166534;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:700;">✅ Geotag Verified</span>` : ''}
+                    </p>
                     <p><b>Citizen Email:</b> ${esc(issue.citizenEmail || 'Not provided')}</p>
                     <p><b>Severity Score:</b> <span class="sev-${esc(issue.severity)}">${esc(issue.severity)}</span></p>
                     <p><b>Status:</b> <span class="badge badge-${esc(issue.status)}">${esc(issue.status)}</span></p>

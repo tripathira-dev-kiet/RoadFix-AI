@@ -57,11 +57,55 @@
         }
 
         .coords-badge {
-            font-size: 12px;
+            font-size: 12.5px;
             color: var(--accent-teal);
             margin-top: 6px;
             display: none;
             font-weight: 600;
+            line-height: 1.4;
+        }
+
+        .geotag-alert-banner {
+            display: none;
+            margin-top: 14px;
+            padding: 12px 14px;
+            border-radius: 8px;
+            background: #fee2e2;
+            border: 1px solid #f87171;
+            color: #991b1b;
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.45;
+        }
+
+        .geotag-verified-pill {
+            display: inline-block;
+            margin-top: 6px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: #dcfce7;
+            border: 1px solid #86efac;
+            color: #166534;
+            font-size: 12px;
+            font-weight: 600;
+            text-align: left;
+            width: 100%;
+        }
+
+        .cam-geotag-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 12px;
+            border-radius: 6px;
+            background: #f0f9ff;
+            border: 1px solid #bae6fd;
+            color: #0369a1;
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
         }
 
         /* Success Dialog */
@@ -187,18 +231,22 @@
                     <div id="previewBox" class="preview-box">
                         <img id="previewImg" src="" alt="Live photo preview">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-                            <span style="font-size:12px; color:#15803d; font-weight:700;">✅ Live Camera Photo Captured</span>
+                            <span style="font-size:12px; color:#15803d; font-weight:700;">✅ Geotagged Live Photo Captured</span>
                             <button type="button" class="btn btn-secondary btn-sm" onclick="openLiveCamera()">🔁 Retake</button>
                         </div>
+                        <div id="photoGeotagInfo" class="geotag-verified-pill" style="display:none;"></div>
                     </div>
                 </div>
 
-                <label for="location">Location / Landmark Address *</label>
+                <label for="location">Exact Location / Address *</label>
                 <div class="location-group">
-                    <input type="text" id="location" placeholder="e.g. Near KIET Main Gate, Muradnagar" required>
-                    <button type="button" class="btn btn-accent" onclick="fetchCurrentLocation()">📍 Current GPS</button>
+                    <input type="text" id="location" placeholder="Click 'Current GPS' to auto-fill exact location..." oninput="checkGeotagLiveStatus()" required>
+                    <button type="button" id="gpsBtn" class="btn btn-accent" onclick="fetchCurrentLocation()">📍 Current GPS</button>
                 </div>
                 <div id="coordsBadge" class="coords-badge"></div>
+                <div style="font-size:11.5px; color:#64748b; margin-top:4px;">
+                    GPS auto-detects your exact street address. Your live photo geotag must match this GPS location.
+                </div>
                 <input type="hidden" id="latitude">
                 <input type="hidden" id="longitude">
 
@@ -216,6 +264,8 @@
                 <label for="citizenEmail">Your Email Address (for tracking updates)</label>
                 <input type="email" id="citizenEmail" placeholder="e.g. citizen@roadfix.ai">
 
+                <div id="geotagAlertBanner" class="geotag-alert-banner"></div>
+
                 <button type="submit" id="submitBtn" class="btn btn-primary btn-block">🚀 Submit Complaint to Municipal Authority</button>
             </form>
         </div>
@@ -231,6 +281,11 @@
 
             <div id="cameraStatusMsg" style="display:none; padding:10px 12px; border-radius:6px; font-size:13px; margin-bottom:12px;"></div>
 
+            <div id="camGeotagBar" class="cam-geotag-bar">
+                <span id="camGeotagText">📡 Locking exact GPS location for geotag...</span>
+                <button type="button" id="camRetryGpsBtn" class="btn btn-secondary btn-sm" onclick="lockCameraGeotag()" style="padding:4px 8px; font-size:11px; display:none;">🔄 Retry GPS</button>
+            </div>
+
             <div class="camera-video-box">
                 <video id="cameraVideo" autoplay playsinline muted style="display:none;"></video>
                 <img id="cameraSnapshotImg" src="" alt="Captured hazard photo" style="display:none;">
@@ -242,7 +297,7 @@
             <canvas id="cameraCanvas" style="display:none;"></canvas>
 
             <div id="cameraLiveControls" style="display:none; gap:10px; margin-top:14px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-primary" onclick="captureLiveSnapshot()" style="flex:2;">📸 Click Hazard Photo</button>
+                <button type="button" id="capturePhotoBtn" class="btn btn-primary" onclick="captureLiveSnapshot()" style="flex:2;">📸 Click Geotagged Photo</button>
                 <button type="button" class="btn btn-secondary" onclick="switchCameraFacing()" style="flex:1;">🔄 Switch Camera</button>
             </div>
 
@@ -271,17 +326,94 @@
             if (user && user.email) {
                 document.getElementById('citizenEmail').value = user.email;
             }
+            // Auto-fetch exact GPS address when user opens Report page
+            fetchCurrentLocation(true);
         });
 
+        const MAX_GEOTAG_DISTANCE_METERS = 500;
         let selectedPhotoData = "";
+        let selectedPhotoLat = null;
+        let selectedPhotoLon = null;
+        let selectedPhotoAddress = "";
+        let selectedPhotoCapturedAt = "";
+
         let activeMediaStream = null;
         let currentFacingMode = 'environment';
         let tempSnapshotDataUrl = '';
+        let tempPhotoLat = null;
+        let tempPhotoLon = null;
+        let tempPhotoAddress = '';
+        let tempPhotoCapturedAt = '';
+        let camGeotagReady = false;
+        let gpsLockInProgress = false;
 
         async function openLiveCamera() {
             tempSnapshotDataUrl = '';
+            tempPhotoLat = null;
+            tempPhotoLon = null;
+            tempPhotoAddress = '';
+            tempPhotoCapturedAt = '';
             document.getElementById('liveCameraModal').style.display = 'flex';
+            lockCameraGeotag();
             await startCameraStream();
+        }
+
+        async function lockCameraGeotag() {
+            const bar = document.getElementById('camGeotagBar');
+            const txt = document.getElementById('camGeotagText');
+            const retryBtn = document.getElementById('camRetryGpsBtn');
+            const captureBtn = document.getElementById('capturePhotoBtn');
+
+            camGeotagReady = false;
+            if (captureBtn) {
+                captureBtn.disabled = true;
+                captureBtn.innerText = '⏳ Locking GPS Geotag...';
+            }
+            if (retryBtn) retryBtn.style.display = 'none';
+            if (bar) {
+                bar.style.background = '#f0f9ff';
+                bar.style.borderColor = '#bae6fd';
+                bar.style.color = '#0369a1';
+            }
+            if (txt) txt.innerText = '📡 Locking exact GPS location for photo geotag...';
+
+            try {
+                const gps = await RoadFix.getCurrentGpsWithAddress();
+                tempPhotoLat = gps.lat;
+                tempPhotoLon = gps.lon;
+                tempPhotoAddress = gps.address;
+                camGeotagReady = true;
+
+                if (bar) {
+                    bar.style.background = '#dcfce7';
+                    bar.style.borderColor = '#86efac';
+                    bar.style.color = '#166534';
+                }
+                if (txt) txt.innerText = `✅ Geotag Ready: ${gps.address}`;
+                if (captureBtn) {
+                    captureBtn.disabled = false;
+                    captureBtn.innerText = '📸 Click Geotagged Photo';
+                }
+
+                // Auto-fill form GPS if not yet locked
+                const formLat = document.getElementById('latitude').value;
+                if (!formLat) {
+                    applyGpsToForm(gps);
+                }
+            } catch (err) {
+                camGeotagReady = false;
+                if (bar) {
+                    bar.style.background = '#fee2e2';
+                    bar.style.borderColor = '#fca5a5';
+                    bar.style.color = '#b91c1c';
+                }
+                if (txt) txt.innerText = `⚠️ ${err.message}`;
+                if (retryBtn) retryBtn.style.display = 'inline-block';
+                if (captureBtn) {
+                    captureBtn.disabled = true;
+                    captureBtn.innerText = '📍 Enable GPS to Capture';
+                }
+            }
         }
 
         function setCameraStatus(msg, isError = false) {
@@ -389,28 +521,63 @@
             canvas.height = h;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(video, 0, 0, w, h);
-            tempSnapshotDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+            if (!camGeotagReady || tempPhotoLat == null || tempPhotoLon == null) {
+                setCameraStatus('⚠️ GPS geotag is not locked yet. Please allow Location access and click "Retry GPS".', true);
+                return;
+            }
+
+            tempPhotoCapturedAt = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+            RoadFix.stampGeotagOnCanvas(ctx, w, h, {
+                address: tempPhotoAddress,
+                lat: tempPhotoLat,
+                lon: tempPhotoLon,
+                timestamp: tempPhotoCapturedAt,
+                tag: 'LIVE HAZARD GEOTAG'
+            });
+
+            tempSnapshotDataUrl = canvas.toDataURL('image/jpeg', 0.80);
 
             stopCameraStream();
             snapImg.src = tempSnapshotDataUrl;
             snapImg.style.display = 'block';
             document.getElementById('cameraLiveControls').style.display = 'none';
             document.getElementById('cameraPreviewControls').style.display = 'flex';
-            setCameraStatus('✅ Photo captured! Review it and click "Use This Photo".', false);
+            setCameraStatus('✅ Geotagged photo captured! Review the stamp and click "Use This Photo".', false);
         }
 
         async function retakeLivePhoto() {
             tempSnapshotDataUrl = '';
+            await lockCameraGeotag();
             await startCameraStream();
         }
 
         function confirmCapturedPhoto() {
             if (!tempSnapshotDataUrl) return;
             selectedPhotoData = tempSnapshotDataUrl;
+            selectedPhotoLat = tempPhotoLat;
+            selectedPhotoLon = tempPhotoLon;
+            selectedPhotoAddress = tempPhotoAddress;
+            selectedPhotoCapturedAt = tempPhotoCapturedAt;
+
             document.getElementById('previewImg').src = tempSnapshotDataUrl;
             document.getElementById('previewBox').style.display = 'block';
-            document.getElementById('camReportBtn').innerText = '📷 Retake Live Camera Photo';
+            document.getElementById('camReportBtn').innerText = '📷 Retake Geotagged Live Photo';
+
+            const infoEl = document.getElementById('photoGeotagInfo');
+            if (infoEl) {
+                const mapUrl = RoadFix.mapsLink(selectedPhotoLat, selectedPhotoLon, selectedPhotoAddress);
+                infoEl.innerHTML = `📍 <b>Geotag:</b> ${RoadFix.escapeHtml(selectedPhotoAddress)} <br><span style="font-weight:normal;">🕒 ${RoadFix.escapeHtml(selectedPhotoCapturedAt)} • <a href="${mapUrl}" target="_blank" rel="noopener" style="color:#0369a1; font-weight:600;">View on Map ↗</a></span>`;
+                infoEl.style.display = 'block';
+            }
+
+            // If form GPS wasn't filled yet, sync exact address from geotag
+            if (!document.getElementById('latitude').value && selectedPhotoLat != null) {
+                applyGpsToForm({ lat: selectedPhotoLat, lon: selectedPhotoLon, address: selectedPhotoAddress });
+            }
+
             closeLiveCamera();
+            checkGeotagLiveStatus();
         }
 
         function closeLiveCamera() {
@@ -418,30 +585,97 @@
             document.getElementById('liveCameraModal').style.display = 'none';
         }
 
-        function fetchCurrentLocation() {
+        function applyGpsToForm(gps) {
+            document.getElementById('latitude').value = gps.lat;
+            document.getElementById('longitude').value = gps.lon;
+            document.getElementById('location').value = gps.address;
+
             const badge = document.getElementById('coordsBadge');
-            if (navigator.geolocation) {
-                badge.style.display = 'block';
-                badge.innerText = '📡 Detecting GPS location...';
-                navigator.geolocation.getCurrentPosition(
-                    (pos) => {
-                        const lat = pos.coords.latitude;
-                        const lon = pos.coords.longitude;
-                        document.getElementById('latitude').value = lat;
-                        document.getElementById('longitude').value = lon;
-                        badge.innerText = `✅ GPS Coordinates Locked: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
-                        if (!document.getElementById('location').value) {
-                            document.getElementById('location').value = `Coordinates: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
-                        }
-                    },
-                    (err) => {
-                        badge.innerText = '⚠️ Location permission denied. Please enter address manually.';
-                    }
-                );
-            } else {
-                badge.style.display = 'block';
-                badge.innerText = '⚠️ Browser does not support Geolocation.';
+            const mapUrl = RoadFix.mapsLink(gps.lat, gps.lon, gps.address);
+            badge.style.display = 'block';
+            badge.style.color = '#15803d';
+            badge.innerHTML = `✅ Exact Location Locked: <b>${RoadFix.escapeHtml(gps.address)}</b> • <a href="${mapUrl}" target="_blank" rel="noopener" style="color:#0369a1; text-decoration:underline;">Open in Maps ↗</a>`;
+        }
+
+        async function fetchCurrentLocation(silent = false) {
+            if (gpsLockInProgress) return;
+            gpsLockInProgress = true;
+            const badge = document.getElementById('coordsBadge');
+            const gpsBtn = document.getElementById('gpsBtn');
+
+            badge.style.display = 'block';
+            badge.style.color = '#0369a1';
+            badge.innerText = '📡 Detecting your exact GPS location...';
+            if (gpsBtn) {
+                gpsBtn.disabled = true;
+                gpsBtn.innerText = '⏳ Locating...';
             }
+
+            try {
+                const gps = await RoadFix.getCurrentGpsWithAddress();
+                applyGpsToForm(gps);
+            } catch (err) {
+                badge.style.color = '#b91c1c';
+                badge.innerText = `⚠️ ${err.message}`;
+                if (!silent) {
+                    alert('⚠️ ' + err.message);
+                }
+            } finally {
+                gpsLockInProgress = false;
+                if (gpsBtn) {
+                    gpsBtn.disabled = false;
+                    gpsBtn.innerText = '📍 Current GPS';
+                }
+                checkGeotagLiveStatus();
+            }
+        }
+
+        function getGeotagValidationError() {
+            const latVal = document.getElementById('latitude').value;
+            const lonVal = document.getElementById('longitude').value;
+            const locVal = document.getElementById('location').value.trim();
+
+            if (locVal.toLowerCase().startsWith('coordinates:')) {
+                return '⚠️ Please use "Current GPS" to get your exact location address instead of raw coordinates.';
+            }
+
+            if (selectedPhotoData && (selectedPhotoLat == null || selectedPhotoLon == null)) {
+                return '⚠️ Live photo is missing geotag location. Please retake the photo with GPS enabled.';
+            }
+
+            if (selectedPhotoData && latVal && lonVal) {
+                const formLat = parseFloat(latVal);
+                const formLon = parseFloat(lonVal);
+                const dist = RoadFix.calculateDistanceMeters(formLat, formLon, selectedPhotoLat, selectedPhotoLon);
+                if (dist > MAX_GEOTAG_DISTANCE_METERS) {
+                    return `⚠️ Geotag location and GPS location do not match (${Math.round(dist)}m apart)! Please fill correct details / correct location and retake the photo at the hazard spot.`;
+                }
+            }
+
+            if (selectedPhotoData && selectedPhotoAddress && locVal) {
+                if (!RoadFix.locationMatchesGeotag(locVal, selectedPhotoAddress)) {
+                    return '⚠️ Entered location does not match your live photo geotag location! Please fill correct location details.';
+                }
+            }
+
+            return '';
+        }
+
+        function showGeotagAlert(msg) {
+            const banner = document.getElementById('geotagAlertBanner');
+            if (!banner) return;
+            if (!msg) {
+                banner.style.display = 'none';
+                banner.innerText = '';
+            } else {
+                banner.style.display = 'block';
+                banner.innerText = msg;
+            }
+        }
+
+        function checkGeotagLiveStatus() {
+            const err = getGeotagValidationError();
+            showGeotagAlert(err);
         }
 
         async function handleComplaintSubmit(e) {
@@ -451,18 +685,22 @@
             const locationVal = document.getElementById('location').value.trim();
             const descVal = document.getElementById('description').value.trim();
             const citizenEmailVal = document.getElementById('citizenEmail').value.trim();
+            const latVal = document.getElementById('latitude').value;
+            const lonVal = document.getElementById('longitude').value;
 
             if (!cat) {
                 alert('⚠️ Please select an Issue Category / Type.');
                 return;
             }
             if (!selectedPhotoData) {
-                alert('📷 Please click a live photo of the road hazard using the "Open Live Camera & Click Photo" button first.');
+                alert('📷 Please click a geotagged live photo of the road hazard using the "Open Live Camera & Click Photo" button first.');
                 document.getElementById('camReportBtn')?.focus();
                 return;
             }
-            if (!locationVal) {
-                alert('⚠️ Please enter the Location / Landmark address.');
+            if (!latVal || !lonVal || !locationVal) {
+                const msg = '⚠️ Exact GPS location is required. Please click "📍 Current GPS" and fill correct location details.';
+                showGeotagAlert(msg);
+                alert(msg);
                 return;
             }
             if (!descVal) {
@@ -474,25 +712,31 @@
                 return;
             }
 
-            btn.disabled = true;
-            btn.innerText = 'Submitting Complaint...';
-            const defaultPhoto = (RoadFix.CATEGORY_DEFAULT_PHOTOS && RoadFix.CATEGORY_DEFAULT_PHOTOS[cat]) 
-                ? RoadFix.CATEGORY_DEFAULT_PHOTOS[cat] 
-                : "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=1200&q=80";
+            const geoErr = getGeotagValidationError();
+            if (geoErr) {
+                showGeotagAlert(geoErr);
+                alert(geoErr);
+                return;
+            }
 
-            const latVal = document.getElementById('latitude').value;
-            const lonVal = document.getElementById('longitude').value;
+            showGeotagAlert('');
+            btn.disabled = true;
+            btn.innerText = 'Verifying Geotag & Submitting...';
 
             const newComplaint = {
                 category: cat,
                 title: document.getElementById('title').value.trim() || cat,
-                location: document.getElementById('location').value.trim(),
-                latitude: latVal ? parseFloat(latVal) : null,
-                longitude: lonVal ? parseFloat(lonVal) : null,
+                location: locationVal,
+                latitude: parseFloat(latVal),
+                longitude: parseFloat(lonVal),
+                photoLatitude: selectedPhotoLat,
+                photoLongitude: selectedPhotoLon,
+                photoAddress: selectedPhotoAddress,
+                photoCapturedAt: selectedPhotoCapturedAt,
                 severity: document.getElementById('severity').value,
-                description: document.getElementById('description').value.trim(),
-                citizenEmail: document.getElementById('citizenEmail').value.trim(),
-                photoUrl: selectedPhotoData || defaultPhoto
+                description: descVal,
+                citizenEmail: citizenEmailVal,
+                photoUrl: selectedPhotoData
             };
 
             try {
@@ -523,8 +767,15 @@
         function resetForm() {
             document.getElementById('complaintForm').reset();
             selectedPhotoData = "";
+            selectedPhotoLat = null;
+            selectedPhotoLon = null;
+            selectedPhotoAddress = "";
+            selectedPhotoCapturedAt = "";
             document.getElementById('latitude').value = "";
             document.getElementById('longitude').value = "";
+            const infoEl = document.getElementById('photoGeotagInfo');
+            if (infoEl) infoEl.style.display = 'none';
+            showGeotagAlert('');
             const user = RoadFix.getUser();
             if (user && user.email) {
                 document.getElementById('citizenEmail').value = user.email;

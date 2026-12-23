@@ -168,6 +168,193 @@ const RoadFix = {
         }
     },
 
+    // Geotag & Reverse Geocoding Helpers
+    calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+            + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2))
+            * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    },
+
+    locationMatchesGeotag(enteredLocation, geotagAddress) {
+        if (!enteredLocation || !enteredLocation.trim()) return false;
+        const lower = enteredLocation.trim().toLowerCase();
+        if (lower.startsWith('coordinates:')) return false;
+        if (!geotagAddress || !geotagAddress.trim()) return true;
+
+        const geoLower = geotagAddress.trim().toLowerCase();
+        if (geoLower.includes(lower) || lower.includes(geoLower)) return true;
+
+        const stopWords = new Set([
+            'near', 'road', 'street', 'marg', 'lane', 'path', 'sector', 'block', 'plot', 'house',
+            'building', 'gate', 'main', 'cross', 'chowk', 'chauraha', 'nagar', 'colony', 'area',
+            'india', 'district', 'tehsil', 'taluk', 'division', 'the', 'and', 'for', 'from', 'with',
+            'opposite', 'opp', 'behind', 'beside', 'front', 'outside', 'inside', 'next', 'towards',
+            'post', 'office', 'urban', 'rural', 'municipal', 'corporation', 'pin', 'code', 'zone'
+        ]);
+        const tokenize = (s) => s.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !stopWords.has(w));
+        const enteredTokens = tokenize(lower);
+        const geoTokens = tokenize(geoLower);
+        if (enteredTokens.length === 0 || geoTokens.length === 0) return true;
+
+        return enteredTokens.some(t => geoTokens.some(g => g === t || (t.length >= 4 && g.length >= 4 && (g.startsWith(t) || t.startsWith(g)))));
+    },
+
+    mapsLink(lat, lon, fallbackAddress = '') {
+        if (lat != null && lon != null && !Number.isNaN(Number(lat)) && !Number.isNaN(Number(lon))) {
+            return `https://www.google.com/maps?q=${Number(lat).toFixed(6)},${Number(lon).toFixed(6)}`;
+        }
+        if (fallbackAddress) {
+            return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackAddress)}`;
+        }
+        return '';
+    },
+
+    async reverseGeocode(lat, lon) {
+        // Primary: Backend proxy (Nominatim + BigDataCloud fallback)
+        try {
+            const res = await this.fetchWithTimeout(
+                `${API_BASE}/geocode/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,
+                {},
+                12000
+            );
+            if (res.ok) {
+                const data = await res.json();
+                if (data && data.success && data.address) {
+                    return data.address;
+                }
+            }
+        } catch (e) {}
+
+        // Direct browser fallback: BigDataCloud (CORS-friendly, free)
+        try {
+            const res = await this.fetchWithTimeout(
+                `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=en`,
+                {},
+                10000
+            );
+            if (res.ok) {
+                const d = await res.json();
+                const parts = [d.locality, d.city, d.principalSubdivision, d.postcode, d.countryName]
+                    .map(v => (v || '').trim())
+                    .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+                if (parts.length > 0) return parts.join(', ');
+            }
+        } catch (e) {}
+
+        throw new Error('Could not resolve exact street address from GPS. Please check internet connection and try again.');
+    },
+
+    getCurrentGpsWithAddress() {
+        return new Promise((resolve, reject) => {
+            if (!navigator.geolocation) {
+                reject(new Error('Your browser does not support GPS Geolocation.'));
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                async (pos) => {
+                    const lat = pos.coords.latitude;
+                    const lon = pos.coords.longitude;
+                    const accuracy = Math.round(pos.coords.accuracy || 0);
+                    try {
+                        const address = await this.reverseGeocode(lat, lon);
+                        resolve({ lat, lon, accuracy, address });
+                    } catch (err) {
+                        reject(new Error('GPS locked, but failed to fetch exact street address. Check internet and tap Retry.'));
+                    }
+                },
+                (err) => {
+                    if (err && err.code === 1) {
+                        reject(new Error('Location permission denied. Please allow Location access in your browser settings.'));
+                    } else if (err && err.code === 3) {
+                        reject(new Error('GPS request timed out. Please move outdoors or retry.'));
+                    } else {
+                        reject(new Error('Unable to detect your GPS location. Please enable GPS/Location services.'));
+                    }
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            );
+        });
+    },
+
+    stampGeotagOnCanvas(ctx, width, height, { address, lat, lon, timestamp, tag = 'LIVE GEOTAG' }) {
+        const padX = Math.max(12, Math.round(width * 0.02));
+        const fontSizeTitle = Math.max(13, Math.round(width * 0.021));
+        const fontSizeMeta = Math.max(11, Math.round(width * 0.016));
+        const maxTextWidth = width - padX * 2 - Math.round(width * 0.14);
+
+        // Word-wrap address up to 2 lines
+        ctx.font = `600 ${fontSizeTitle}px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif`;
+        const words = (address || 'Verified Location').split(/\s+/);
+        const lines = [];
+        let current = '';
+        for (const w of words) {
+            const test = current ? `${current} ${w}` : w;
+            if (ctx.measureText(test).width > maxTextWidth && current) {
+                lines.push(current);
+                current = w;
+                if (lines.length === 2) break;
+            } else {
+                current = test;
+            }
+        }
+        if (current && lines.length < 2) lines.push(current);
+        if (lines.length === 2 && words.length > 0) {
+            const last = lines[1];
+            if (ctx.measureText(last).width > maxTextWidth) {
+                lines[1] = last.slice(0, Math.max(10, last.length - 4)) + '...';
+            }
+        }
+
+        const lineHeight = Math.round(fontSizeTitle * 1.32);
+        const stripHeight = padX + lines.length * lineHeight + Math.round(fontSizeMeta * 1.65) + padX * 0.7;
+        const y0 = height - stripHeight;
+
+        // Semi-transparent dark overlay bar
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.fillRect(0, y0, width, stripHeight);
+
+        // Accent top border
+        ctx.fillStyle = '#16a34a';
+        ctx.fillRect(0, y0, width, 3);
+
+        // Verified badge pill on right
+        const badgeText = 'GPS VERIFIED';
+        ctx.font = `700 ${Math.max(10, Math.round(fontSizeMeta * 0.88))}px -apple-system, "Segoe UI", Arial, sans-serif`;
+        const badgeW = ctx.measureText(badgeText).width + 18;
+        const badgeH = Math.max(20, Math.round(fontSizeMeta * 1.55));
+        const badgeX = width - padX - badgeW;
+        const badgeY = y0 + Math.round(padX * 0.75);
+        ctx.fillStyle = '#16a34a';
+        ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, badgeX + 9, badgeY + badgeH / 2);
+
+        // Address lines
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'top';
+        ctx.font = `600 ${fontSizeTitle}px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif`;
+        let textY = y0 + Math.round(padX * 0.65);
+        lines.forEach((line, i) => {
+            ctx.fillText(i === 0 ? `📍 ${line}` : `    ${line}`, padX, textY);
+            textY += lineHeight;
+        });
+
+        // Meta line: brand | timestamp | lat/lon
+        ctx.fillStyle = '#bae6fd';
+        ctx.font = `500 ${fontSizeMeta}px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif`;
+        const coordText = (lat != null && lon != null) ? `${Number(lat).toFixed(5)}, ${Number(lon).toFixed(5)}` : 'GPS';
+        const tsText = timestamp || new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+        ctx.fillText(`RoadFix AI • ${tag}  |  ${tsText}  |  ${coordText}`, padX, textY + 2);
+        ctx.restore();
+    },
+
     // 1. Get all complaints directly from MongoDB backend
     async getComplaints(emailFilter = null) {
         const url = emailFilter

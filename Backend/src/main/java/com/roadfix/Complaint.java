@@ -10,6 +10,12 @@ public class Complaint {
     private String location;
     private Double latitude;
     private Double longitude;
+    private Double photoLatitude;
+    private Double photoLongitude;
+    private String photoAddress;
+    private String photoCapturedAt;
+    private Boolean geotagVerified;
+    private Double geotagDistanceMeters;
     private String severity;
     private String description;
     private String status;
@@ -61,6 +67,24 @@ public class Complaint {
 
     public Double getLongitude() { return longitude; }
     public void setLongitude(Double longitude) { this.longitude = longitude; }
+
+    public Double getPhotoLatitude() { return photoLatitude; }
+    public void setPhotoLatitude(Double photoLatitude) { this.photoLatitude = photoLatitude; }
+
+    public Double getPhotoLongitude() { return photoLongitude; }
+    public void setPhotoLongitude(Double photoLongitude) { this.photoLongitude = photoLongitude; }
+
+    public String getPhotoAddress() { return photoAddress; }
+    public void setPhotoAddress(String photoAddress) { this.photoAddress = photoAddress; }
+
+    public String getPhotoCapturedAt() { return photoCapturedAt; }
+    public void setPhotoCapturedAt(String photoCapturedAt) { this.photoCapturedAt = photoCapturedAt; }
+
+    public Boolean getGeotagVerified() { return geotagVerified; }
+    public void setGeotagVerified(Boolean geotagVerified) { this.geotagVerified = geotagVerified; }
+
+    public Double getGeotagDistanceMeters() { return geotagDistanceMeters; }
+    public void setGeotagDistanceMeters(Double geotagDistanceMeters) { this.geotagDistanceMeters = geotagDistanceMeters; }
 
     public String getSeverity() { return severity; }
     public void setSeverity(String severity) { this.severity = severity; }

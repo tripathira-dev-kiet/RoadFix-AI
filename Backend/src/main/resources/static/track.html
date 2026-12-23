@@ -275,8 +275,8 @@
                 <div class="details-grid">
                     <div>
                         <div class="detail-row"><b>Category:</b> <span id="cCategory">Pothole</span></div>
-                        <div class="detail-row"><b>Location:</b> <span id="cLocation">Address</span></div>
-                        <div class="detail-row"><b>Coordinates:</b> <span id="cCoords">--</span></div>
+                        <div class="detail-row"><b>Exact Location:</b> <span id="cLocation">Address</span></div>
+                        <div class="detail-row"><b>Geotag / Map:</b> <span id="cCoords">--</span></div>
                         <div class="detail-row"><b>Assigned Dept:</b> <span id="cDepartment" style="font-weight:600; color:var(--primary-light);">Pending Review</span></div>
                         <div class="detail-row" style="margin-top:14px;">
                             <b>Description:</b>
@@ -376,10 +376,25 @@
             document.getElementById('cTitle').innerText = issue.title;
             document.getElementById('cTracking').innerText = `Tracking ID: ${issue.id}`;
             document.getElementById('cCategory').innerText = issue.category;
-            document.getElementById('cLocation').innerText = issue.location;
-            document.getElementById('cCoords').innerText = (issue.latitude != null && issue.longitude != null)
-                ? `${Number(issue.latitude).toFixed(5)}, ${Number(issue.longitude).toFixed(5)}`
-                : 'Address provided (GPS not attached)';
+            let exactDisplayLocation = issue.photoAddress && (!issue.location || issue.location.toLowerCase().startsWith('coordinates:'))
+                ? issue.photoAddress
+                : (issue.location || '');
+            document.getElementById('cLocation').innerText = exactDisplayLocation || 'Location not provided';
+
+            if (exactDisplayLocation.toLowerCase().startsWith('coordinates:') && issue.latitude != null && issue.longitude != null) {
+                RoadFix.reverseGeocode(issue.latitude, issue.longitude)
+                    .then((addr) => { document.getElementById('cLocation').innerText = addr; })
+                    .catch(() => {});
+            }
+
+            const coordsEl = document.getElementById('cCoords');
+            const mapUrl = RoadFix.mapsLink(issue.latitude, issue.longitude, issue.photoAddress || issue.location);
+            const verifiedBadge = issue.geotagVerified ? ' <span style="background:#dcfce7;color:#166534;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:700;">✅ Geotag Verified</span>' : '';
+            if (mapUrl) {
+                coordsEl.innerHTML = `<a href="${mapUrl}" target="_blank" rel="noopener" style="color:#0369a1; font-weight:600; text-decoration:underline;">📍 Open Exact Location in Maps ↗</a>${verifiedBadge}`;
+            } else {
+                coordsEl.innerText = 'Exact address provided';
+            }
             document.getElementById('cDepartment').innerText = issue.department || 'Pending Assignment';
             document.getElementById('cDesc').innerText = issue.description;
             document.getElementById('cDate').innerText = `Reported: ${issue.date || 'Recently'}`;

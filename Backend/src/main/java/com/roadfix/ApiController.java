@@ -13,9 +13,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.regex.Matcher;
@@ -505,6 +513,157 @@ public class ApiController {
         }
     }
 
+    private static final double MAX_GEOTAG_DISTANCE_METERS = 500.0;
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(6))
+        .build();
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final Set<String> LOCATION_STOP_WORDS = new HashSet<>(Arrays.asList(
+        "near", "road", "street", "marg", "lane", "path", "sector", "block", "plot", "house",
+        "building", "gate", "main", "cross", "chowk", "chauraha", "nagar", "colony", "area",
+        "india", "district", "tehsil", "taluk", "division", "the", "and", "for", "from", "with",
+        "opposite", "opp", "behind", "beside", "front", "outside", "inside", "next", "towards",
+        "post", "office", "urban", "rural", "municipal", "corporation", "pin", "code", "zone"
+    ));
+
+    private double haversineMeters(double lat1, double lon1, double lat2, double lon2) {
+        final double R = 6371000.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+            + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+            * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+    }
+
+    private Set<String> extractLocationTokens(String text) {
+        Set<String> tokens = new HashSet<>();
+        if (text == null) return tokens;
+        String cleaned = text.toLowerCase().replaceAll("[^a-z0-9\\s]", " ");
+        for (String part : cleaned.split("\\s+")) {
+            if (part.length() >= 3 && !LOCATION_STOP_WORDS.contains(part)) {
+                tokens.add(part);
+            }
+        }
+        return tokens;
+    }
+
+    private boolean locationTextMatchesGeotag(String enteredLocation, String geotagAddress) {
+        if (enteredLocation == null || enteredLocation.isBlank()) return false;
+        String lower = enteredLocation.trim().toLowerCase();
+        if (lower.startsWith("coordinates:")) return false;
+        if (geotagAddress == null || geotagAddress.isBlank()) return true;
+
+        String geoLower = geotagAddress.trim().toLowerCase();
+        if (geoLower.contains(lower) || lower.contains(geoLower)) return true;
+
+        Set<String> enteredTokens = extractLocationTokens(lower);
+        Set<String> geoTokens = extractLocationTokens(geoLower);
+        if (enteredTokens.isEmpty() || geoTokens.isEmpty()) return true;
+
+        for (String t : enteredTokens) {
+            if (geoTokens.contains(t)) return true;
+            for (String g : geoTokens) {
+                if (t.length() >= 4 && g.length() >= 4 && (g.startsWith(t) || t.startsWith(g))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @GetMapping("/geocode/reverse")
+    public ResponseEntity<?> reverseGeocode(@RequestParam double lat, @RequestParam double lon) {
+        if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+            return errorResponse(HttpStatus.BAD_REQUEST, "Invalid GPS coordinates.");
+        }
+
+        // Primary: OpenStreetMap Nominatim (detailed street/landmark address)
+        try {
+            String url = String.format(Locale.US,
+                "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=%.7f&lon=%.7f&zoom=18&addressdetails=1",
+                lat, lon);
+            HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(8))
+                .header("User-Agent", "RoadFixAI-CivicPortal/1.0 (municipal-hazard-tracker)")
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+
+            HttpResponse<String> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() == 200 && resp.body() != null && !resp.body().isBlank()) {
+                JsonNode root = OBJECT_MAPPER.readTree(resp.body());
+                String displayName = root.path("display_name").asText("").trim();
+                JsonNode addr = root.path("address");
+
+                List<String> parts = new ArrayList<>();
+                String[] keys = {"amenity", "building", "road", "neighbourhood", "suburb", "village", "town", "city_district", "city", "county", "state", "postcode"};
+                for (String k : keys) {
+                    String val = addr.path(k).asText("").trim();
+                    if (!val.isEmpty() && !parts.contains(val)) {
+                        parts.add(val);
+                    }
+                }
+                String readable = !parts.isEmpty() ? String.join(", ", parts) : displayName;
+                if (!readable.isEmpty()) {
+                    Map<String, Object> result = new LinkedHashMap<>();
+                    result.put("success", true);
+                    result.put("address", readable);
+                    result.put("fullAddress", displayName.isEmpty() ? readable : displayName);
+                    result.put("latitude", lat);
+                    result.put("longitude", lon);
+                    result.put("source", "openstreetmap");
+                    return ResponseEntity.ok(result);
+                }
+            }
+        } catch (Exception e) {
+            System.err.println(">>> [GEOCODE NOMINATIM NOTE] " + e.getMessage());
+        }
+
+        // Fallback: BigDataCloud client reverse geocoder
+        try {
+            String url = String.format(Locale.US,
+                "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.7f&longitude=%.7f&localityLanguage=en",
+                lat, lon);
+            HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(8))
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+
+            HttpResponse<String> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() == 200 && resp.body() != null && !resp.body().isBlank()) {
+                JsonNode root = OBJECT_MAPPER.readTree(resp.body());
+                List<String> parts = new ArrayList<>();
+                String[] keys = {"locality", "city", "principalSubdivision", "postcode", "countryName"};
+                for (String k : keys) {
+                    String val = root.path(k).asText("").trim();
+                    if (!val.isEmpty() && !parts.contains(val)) {
+                        parts.add(val);
+                    }
+                }
+                if (!parts.isEmpty()) {
+                    String readable = String.join(", ", parts);
+                    Map<String, Object> result = new LinkedHashMap<>();
+                    result.put("success", true);
+                    result.put("address", readable);
+                    result.put("fullAddress", readable);
+                    result.put("latitude", lat);
+                    result.put("longitude", lon);
+                    result.put("source", "bigdatacloud");
+                    return ResponseEntity.ok(result);
+                }
+            }
+        } catch (Exception e) {
+            System.err.println(">>> [GEOCODE FALLBACK NOTE] " + e.getMessage());
+        }
+
+        return errorResponse(HttpStatus.BAD_GATEWAY, "Unable to fetch exact street address right now. Please try again.");
+    }
+
     @PostMapping("/complaints")
     public ResponseEntity<?> createComplaint(@RequestBody Complaint complaint) {
         if (!isMongoConnected()) {
@@ -512,7 +671,10 @@ public class ApiController {
         }
         try {
             if (complaint.getLocation() == null || complaint.getLocation().trim().isEmpty()) {
-                return errorResponse(HttpStatus.BAD_REQUEST, "Location / Landmark address is required.");
+                return errorResponse(HttpStatus.BAD_REQUEST, "Please fill correct location details.");
+            }
+            if (complaint.getLocation().trim().toLowerCase().startsWith("coordinates:")) {
+                return errorResponse(HttpStatus.BAD_REQUEST, "Please fetch exact location address using GPS instead of raw coordinates.");
             }
             if (complaint.getDescription() == null || complaint.getDescription().trim().isEmpty()) {
                 return errorResponse(HttpStatus.BAD_REQUEST, "Detailed description is required.");
@@ -524,6 +686,32 @@ public class ApiController {
                 }
                 complaint.setCitizenEmail(cleanEmail);
             }
+
+            // Strict Geotag & GPS Verification
+            if (complaint.getLatitude() == null || complaint.getLongitude() == null
+                    || complaint.getPhotoLatitude() == null || complaint.getPhotoLongitude() == null) {
+                return errorResponse(HttpStatus.BAD_REQUEST,
+                    "GPS location and live camera geotag are required. Please enable location, capture a geotagged live photo, and try again.");
+            }
+
+            double distanceMeters = haversineMeters(
+                complaint.getLatitude(), complaint.getLongitude(),
+                complaint.getPhotoLatitude(), complaint.getPhotoLongitude()
+            );
+            if (distanceMeters > MAX_GEOTAG_DISTANCE_METERS) {
+                return errorResponse(HttpStatus.BAD_REQUEST,
+                    "Geotag location and GPS location do not match (" + Math.round(distanceMeters) + "m apart). Please fill correct details / correct location and retake the live photo at the spot.");
+            }
+
+            if (complaint.getPhotoAddress() != null && !complaint.getPhotoAddress().isBlank()) {
+                if (!locationTextMatchesGeotag(complaint.getLocation(), complaint.getPhotoAddress())) {
+                    return errorResponse(HttpStatus.BAD_REQUEST,
+                        "Entered location does not match your live geotag location. Please fill correct location details.");
+                }
+            }
+
+            complaint.setGeotagVerified(true);
+            complaint.setGeotagDistanceMeters(Math.round(distanceMeters * 10.0) / 10.0);
             if (complaint.getId() == null || complaint.getId().isBlank()) {
                 complaint.setId(generateNextComplaintId());
             } else {

@@ -200,6 +200,11 @@
 
             <div id="cameraStatusMsg" style="display:none; padding:10px 12px; border-radius:6px; font-size:13px; margin-bottom:12px;"></div>
 
+            <div id="staffCamGeotagBar" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; border-radius:6px; background:#f0f9ff; border:1px solid #bae6fd; color:#0369a1; font-size:12px; font-weight:600; margin-bottom:10px; flex-wrap:wrap;">
+                <span id="staffCamGeotagText">📡 Locking exact GPS location for repair geotag...</span>
+                <button type="button" id="staffCamRetryGpsBtn" class="btn btn-secondary btn-sm" onclick="lockStaffCameraGeotag()" style="padding:4px 8px; font-size:11px; display:none;">🔄 Retry GPS</button>
+            </div>
+
             <div class="camera-video-box">
                 <video id="cameraVideo" autoplay playsinline muted style="display:none;"></video>
                 <img id="cameraSnapshotImg" src="" alt="Captured repair photo" style="display:none;">
@@ -283,6 +288,11 @@
                 container.innerHTML = issues.map(issue => {
                     const fb = allFeedbacks.find(f => f.complaintId && f.complaintId.toUpperCase() === issue.id.toUpperCase());
                     const rating = Math.max(1, Math.min(5, fb && fb.rating ? Number(fb.rating) : 5));
+                    const mapUrl = RoadFix.mapsLink(issue.latitude, issue.longitude, issue.photoAddress || issue.location);
+                    const displayLoc = issue.photoAddress && (!issue.location || issue.location.toLowerCase().startsWith('coordinates:'))
+                        ? issue.photoAddress
+                        : issue.location;
+                    const needsReverse = displayLoc && displayLoc.toLowerCase().startsWith('coordinates:') && issue.latitude != null && issue.longitude != null;
                     return `
                     <div class="task-card" id="task-${esc(issue.id)}">
                         <div class="task-main">
@@ -295,8 +305,13 @@
                                 <span><b>ID:</b> ${esc(issue.id)}</span>
                                 <span><b>Category:</b> ${esc(issue.category)}</span>
                                 <span><b>Reported:</b> ${esc(issue.date || 'Recent')}</span>
+                                ${issue.geotagVerified ? `<span style="color:#15803d; font-weight:700;">✅ Geotag Verified</span>` : ''}
                             </div>
-                            <p style="color:#475569; font-size:14px; margin-bottom:12px;"><b>Location:</b> ${esc(issue.location)}</p>
+                            <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:13.5px; color:#0c4a6e;">
+                                <b>📍 Exact Hazard Location:</b>
+                                <span id="staffLoc-${esc(issue.id)}" ${needsReverse ? `data-lat="${esc(issue.latitude)}" data-lon="${esc(issue.longitude)}"` : ''}>${esc(displayLoc || 'Location provided')}</span>
+                                ${mapUrl ? `<div style="margin-top:6px;"><a href="${mapUrl}" target="_blank" rel="noopener" style="display:inline-block; background:#0284c7; color:#ffffff; padding:4px 10px; border-radius:5px; font-size:12px; font-weight:600; text-decoration:none;">🗺️ Open Exact Location in Google Maps ↗</a></div>` : ''}
+                            </div>
                             <p style="color:#64748b; font-size:14px; line-height:1.5;">${esc(issue.description)}</p>
 
                             <!-- Actions -->
@@ -384,6 +399,16 @@
                     </div>
                 `;}).join('');
 
+                // Auto-resolve any legacy "Coordinates: ..." locations into exact street addresses for Field Staff
+                document.querySelectorAll('[id^="staffLoc-"][data-lat][data-lon]').forEach(async (el) => {
+                    const lat = parseFloat(el.getAttribute('data-lat'));
+                    const lon = parseFloat(el.getAttribute('data-lon'));
+                    try {
+                        const exact = await RoadFix.reverseGeocode(lat, lon);
+                        el.innerText = exact;
+                    } catch (e) {}
+                });
+
             } catch (err) {
                 container.innerHTML = `<div class="card-box" style="color:red; text-align:center;">Error loading tasks: ${RoadFix.escapeHtml(err.message)}</div>`;
             }
@@ -394,12 +419,56 @@
         let activeMediaStream = null;
         let currentFacingMode = 'environment';
         let tempSnapshotDataUrl = '';
+        let staffPhotoLat = null;
+        let staffPhotoLon = null;
+        let staffPhotoAddress = '';
+        let staffGeotagReady = false;
 
         async function openLiveCamera(issueId) {
             activeCameraIssueId = issueId;
             tempSnapshotDataUrl = '';
+            staffPhotoLat = null;
+            staffPhotoLon = null;
+            staffPhotoAddress = '';
             document.getElementById('liveCameraModal').style.display = 'flex';
+            lockStaffCameraGeotag();
             await startCameraStream();
+        }
+
+        async function lockStaffCameraGeotag() {
+            const bar = document.getElementById('staffCamGeotagBar');
+            const txt = document.getElementById('staffCamGeotagText');
+            const retryBtn = document.getElementById('staffCamRetryGpsBtn');
+            staffGeotagReady = false;
+            if (retryBtn) retryBtn.style.display = 'none';
+            if (bar) {
+                bar.style.background = '#f0f9ff';
+                bar.style.borderColor = '#bae6fd';
+                bar.style.color = '#0369a1';
+            }
+            if (txt) txt.innerText = '📡 Locking exact GPS location for repair geotag...';
+            try {
+                const gps = await RoadFix.getCurrentGpsWithAddress();
+                staffPhotoLat = gps.lat;
+                staffPhotoLon = gps.lon;
+                staffPhotoAddress = gps.address;
+                staffGeotagReady = true;
+                if (bar) {
+                    bar.style.background = '#dcfce7';
+                    bar.style.borderColor = '#86efac';
+                    bar.style.color = '#166534';
+                }
+                if (txt) txt.innerText = `✅ Geotag Ready: ${gps.address}`;
+            } catch (err) {
+                staffGeotagReady = false;
+                if (bar) {
+                    bar.style.background = '#fee2e2';
+                    bar.style.borderColor = '#fca5a5';
+                    bar.style.color = '#b91c1c';
+                }
+                if (txt) txt.innerText = `⚠️ ${err.message}`;
+                if (retryBtn) retryBtn.style.display = 'inline-block';
+            }
         }
 
         function setCameraStatus(msg, isError = false) {
@@ -507,7 +576,18 @@
             canvas.height = h;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(video, 0, 0, w, h);
-            tempSnapshotDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+            if (staffGeotagReady && staffPhotoLat != null && staffPhotoLon != null) {
+                RoadFix.stampGeotagOnCanvas(ctx, w, h, {
+                    address: staffPhotoAddress,
+                    lat: staffPhotoLat,
+                    lon: staffPhotoLon,
+                    timestamp: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+                    tag: 'REPAIR PROOF GEOTAG'
+                });
+            }
+
+            tempSnapshotDataUrl = canvas.toDataURL('image/jpeg', 0.80);
 
             stopCameraStream();
             snapImg.src = tempSnapshotDataUrl;
