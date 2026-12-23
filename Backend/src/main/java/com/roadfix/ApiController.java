@@ -61,9 +61,17 @@ public class ApiController {
         lastMongoCheck = 0;
     }
 
+    private String getMongoUri() {
+        String envUri = System.getenv("MONGODB_URI");
+        if (envUri != null && !envUri.isBlank()) return envUri.trim();
+        String propUri = System.getProperty("MONGODB_URI");
+        if (propUri != null && !propUri.isBlank()) return propUri.trim();
+        return "mongodb://localhost:27017/roadfix_db";
+    }
+
     private boolean checkMongoDirect() {
         try {
-            String uri = System.getProperty("MONGODB_URI", "mongodb://localhost:27017/roadfix_db");
+            String uri = getMongoUri();
             if (uri.contains("<") && uri.contains(">")) {
                 System.err.println(">>> [MONGODB AUTH ERROR] Connection string contains '<>' placeholder. Password must be filled in .env.");
                 return false;
@@ -85,7 +93,7 @@ public class ApiController {
     }
 
     private ResponseEntity<Map<String, Object>> mongoUnavailableResponse() {
-        String uri = System.getProperty("MONGODB_URI", "mongodb://localhost:27017/roadfix_db");
+        String uri = getMongoUri();
         Map<String, Object> err = new HashMap<>();
         err.put("success", false);
         err.put("databaseConnected", false);
@@ -953,7 +961,7 @@ public class ApiController {
     public Map<String, Object> getDatabaseStatus() {
         invalidateMongoCache(); // Force fresh live ping when status is explicitly requested
         boolean mongo = isMongoConnected();
-        String uri = System.getProperty("MONGODB_URI", "mongodb://localhost:27017/roadfix_db");
+        String uri = getMongoUri();
 
         Map<String, Object> status = new HashMap<>();
         status.put("status", mongo ? "ACTIVE" : "DISCONNECTED");

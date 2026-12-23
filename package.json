@@ -1,0 +1,12 @@
+{
+  "name": "roadfix-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RoadFix AI - Smart Municipal Platform (Run Backend & Frontend from Terminal)",
+  "scripts": {
+    "backend": "cd Backend && java -jar target\\roadfix-backend-1.0.0.jar",
+    "backend:dev": "cd Backend && mvnw.cmd spring-boot:run",
+    "build": "cd Backend && mvnw.cmd clean package -DskipTests",
+    "frontend": "python -m http.server 5500 -d Frontend"
+  }
+}

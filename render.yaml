@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: roadfix-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: DATABASE_NAME
+        value: roadfix_db
+      - key: MONGODB_URI
+        sync: false

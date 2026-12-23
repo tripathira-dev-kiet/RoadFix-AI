@@ -1,9 +1,16 @@
 // RoadFix AI - API & Client Manager (MongoDB Backend Edition)
 
-// Auto-detect production domain or local fallback
-const API_BASE = (typeof window !== 'undefined' && window.location.origin && window.location.origin !== 'null' && !window.location.origin.startsWith('file:'))
-    ? `${window.location.origin}/api`
-    : 'http://localhost:8082/api';
+// Auto-detect production domain, Backend port 8082, or standalone Frontend dev server (e.g. port 5500/3000)
+const API_BASE = (() => {
+    if (typeof window === 'undefined' || !window.location || !window.location.origin || window.location.origin === 'null' || window.location.origin.startsWith('file:')) {
+        return 'http://localhost:8082/api';
+    }
+    const { hostname, port, origin } = window.location;
+    if ((hostname === 'localhost' || hostname === '127.0.0.1') && port !== '8082') {
+        return `http://${hostname}:8082/api`;
+    }
+    return `${origin}/api`;
+})();
 
 // Realistic AI Safety Inspection Engine
 const AI_PREDICTIONS = {
@@ -352,7 +359,7 @@ const RoadFix = {
             }
             return { success: true, user: data.user || userData, message: data.message || "Account registered successfully in MongoDB!" };
         } catch (e) {
-            return { success: false, message: "Cannot reach backend server on port 8082. Please start the backend with run.bat." };
+            return { success: false, message: "Cannot reach backend server on port 8082. Please start the backend from terminal (npm run backend)." };
         }
     },
 
