@@ -780,6 +780,29 @@ public class ApiController {
         }
     }
 
+    @DeleteMapping("/feedback/{id}")
+    public ResponseEntity<?> deleteFeedback(@PathVariable String id) {
+        if (!isMongoConnected()) {
+            return mongoUnavailableResponse();
+        }
+        try {
+            String cleanId = id != null ? id.trim() : "";
+            Query query = new Query(Criteria.where("_id").is(cleanId));
+            long deleted = mongoTemplate.remove(query, "feedbacks").getDeletedCount();
+            if (deleted == 0 && org.bson.types.ObjectId.isValid(cleanId)) {
+                query = new Query(Criteria.where("_id").is(new org.bson.types.ObjectId(cleanId)));
+                deleted = mongoTemplate.remove(query, "feedbacks").getDeletedCount();
+            }
+            if (deleted == 0) {
+                return ResponseEntity.notFound().build();
+            }
+            return ResponseEntity.ok(Map.of("success", true, "deletedId", cleanId));
+        } catch (Exception e) {
+            invalidateMongoCache();
+            return errorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to delete feedback: " + e.getMessage());
+        }
+    }
+
     // =========================================================================
     // 4. CAROUSEL SLIDES (MongoDB: slides collection)
     // =========================================================================

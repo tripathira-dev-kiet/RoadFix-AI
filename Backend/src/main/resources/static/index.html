@@ -275,17 +275,25 @@
         .showcase-images {
             display: grid;
             grid-template-columns: 1fr 1fr;
+            grid-template-rows: 100%;
             height: 160px;
+            overflow: hidden;
+            background: #e2e8f0;
         }
 
         .showcase-images img {
             width: 100%;
             height: 100%;
+            min-width: 0;
+            min-height: 0;
+            display: block;
             object-fit: cover;
         }
 
         .showcase-body {
             padding: 16px;
+            position: relative;
+            background: #ffffff;
         }
 
         /* How it Works */

@@ -256,16 +256,23 @@
 
             try {
                 const [allIssues, allFeedbacks] = await Promise.all([RoadFix.getComplaints(), RoadFix.getFeedbacks()]);
-                const issues = dept ? allIssues.filter(i => (i.department && i.department.includes(dept))) : allIssues;
+                // Enforce workflow: Complaints go to Admin first; Field Staff only sees issues assigned by Admin
+                const assignedStatuses = ['ASSIGNED', 'IN_PROGRESS', 'RESOLVED'];
+                const assignedIssues = allIssues.filter(i => {
+                    const st = (i.status || 'SUBMITTED').toUpperCase();
+                    const d = (i.department || '').trim();
+                    return assignedStatuses.includes(st) && d && d !== 'Pending Assignment' && d !== 'Unassigned';
+                });
+                const issues = dept ? assignedIssues.filter(i => (i.department && i.department.includes(dept))) : assignedIssues;
 
                 if (!issues || issues.length === 0) {
-                    const extraHint = (dept && allIssues.length > 0)
-                        ? `<p style="font-size:13px; margin-top:8px;">There ${allIssues.length === 1 ? 'is' : 'are'} <b>${allIssues.length}</b> complaint(s) in other/unassigned departments.</p>
-                           <button type="button" class="btn btn-primary btn-sm" style="margin-top:12px;" onclick="document.getElementById('departmentSelect').value=''; loadDepartmentTasks();">View All Department Tasks</button>`
-                        : '';
+                    const extraHint = (dept && assignedIssues.length > 0)
+                        ? `<p style="font-size:13px; margin-top:8px;">There ${assignedIssues.length === 1 ? 'is' : 'are'} <b>${assignedIssues.length}</b> Admin-assigned task(s) in other departments.</p>
+                           <button type="button" class="btn btn-primary btn-sm" style="margin-top:12px;" onclick="document.getElementById('departmentSelect').value=''; loadDepartmentTasks();">View All Assigned Tasks</button>`
+                        : `<p style="font-size:13px; margin-top:8px; color:#64748b;">New citizen complaints first go to the Municipal Admin for review and department assignment.</p>`;
                     container.innerHTML = `
                         <div class="card-box" style="text-align:center; padding:40px; color:var(--text-muted);">
-                            ✅ No pending work orders for ${RoadFix.escapeHtml(dept || 'any department')}.
+                            ✅ No Admin-assigned work orders for ${RoadFix.escapeHtml(dept || 'any department')}.
                             ${extraHint}
                         </div>
                     `;

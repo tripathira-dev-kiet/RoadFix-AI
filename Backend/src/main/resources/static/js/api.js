@@ -476,6 +476,17 @@ const RoadFix = {
         }
     },
 
+    async deleteFeedback(id) {
+        const res = await this.fetchWithTimeout(`${API_BASE}/feedback/${encodeURIComponent(id)}`, {
+            method: 'DELETE'
+        }, 15000);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || `Server error (${res.status}) while deleting feedback.`);
+        }
+        return data;
+    },
+
     // 12. Carousel Slides (MongoDB backed with default fallback)
     async getSlides() {
         try {
